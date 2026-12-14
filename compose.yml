@@ -1,0 +1,49 @@
+name: blacktrail
+
+services:
+  db:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: unless-stopped
+    environment:
+      # The owner runs migrations. The application connects as blacktrail_app.
+      POSTGRES_USER: blacktrail_owner
+      POSTGRES_DB: blacktrail
+      POSTGRES_PASSWORD: ${BLACKTRAIL_DB_OWNER_PASSWORD:?set it in .env}
+      BLACKTRAIL_DB_APP_PASSWORD: ${BLACKTRAIL_DB_APP_PASSWORD:?set it in .env}
+    volumes:
+      - blacktrail_db:/var/lib/postgresql/data
+      - ./deploy/db-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    networks: [backend]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "blacktrail_owner", "-d", "blacktrail"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: blacktrail
+    restart: always
+    environment:
+      BLACKTRAIL_DATABASE_URL: postgres://blacktrail_app:${BLACKTRAIL_DB_APP_PASSWORD}@db:5432/blacktrail?sslmode=disable
+      BLACKTRAIL_COOKIE_SECURE: ${BLACKTRAIL_COOKIE_SECURE:-false}
+    ports: ["8000:8000"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    volumes: ["blacktrail_uploads:/data"]
+    networks: [frontend, backend]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  frontend:
+  backend:
+    internal: true # no host ports and no way out to the internet
+
+volumes:
+  blacktrail_db:
+  blacktrail_uploads:

@@ -1,3 +1,7 @@
-# Read by sh and psql inside containers: keep LF on Windows too.
-*.sh  text eol=lf
-*.sql text eol=lf
+# Read by tools and inside containers: keep LF on Windows too.
+*.sh       text eol=lf
+*.sql      text eol=lf
+*.go       text eol=lf
+*.templ    text eol=lf
+*.yml      text eol=lf
+Dockerfile text eol=lf

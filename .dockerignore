@@ -1,0 +1,7 @@
+# Everything is left out unless the build needs it.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations

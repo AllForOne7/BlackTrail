@@ -1,0 +1,8 @@
+# Gives a one-off migration run the password of the schema owner. The running
+# application never has it.
+#
+#   docker compose -f compose.yml -f compose.migrate.yml run --rm api migrate
+services:
+  api:
+    environment:
+      BLACKTRAIL_MIGRATE_DATABASE_URL: postgres://blacktrail_owner:${BLACKTRAIL_DB_OWNER_PASSWORD}@db:5432/blacktrail?sslmode=disable

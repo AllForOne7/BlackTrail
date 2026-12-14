@@ -1,0 +1,88 @@
+package views
+
+templ layout(p Page, title string) {
+	<!DOCTYPE html>
+	<html
+		lang={ p.Lang }
+		if p.Theme != "" {
+			data-theme={ p.Theme }
+		}
+	>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · BlackTrail</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+			<link rel="icon" href="/static/mark.svg" type="image/svg+xml"/>
+		</head>
+		<body>
+			<a class="skip" href="#content">{ p.T("skip") }</a>
+			<header class="public-top">
+				<a class="logo" href="/" aria-label={ "BlackTrail · " + p.T("nav.home") }>
+					@mark()
+					<span>Black<em>Trail</em></span>
+				</a>
+				<span class="grow"></span>
+				<form method="post" action="/preferences" class="row">
+					<input type="hidden" name="next" value={ p.Path }/>
+					<button class="btn btn-sm btn-ghost" type="submit" name="lang" value={ p.OtherLang() } lang={ p.OtherLang() }>{ p.T("lang.switch") }</button>
+					<button class="btn btn-sm btn-ghost" type="submit" name="theme" value={ p.NextTheme() }>{ p.T("theme." + p.NextTheme()) }</button>
+				</form>
+			</header>
+			<main id="content" class="wrap">
+				{ children... }
+			</main>
+			<footer class="wrap">
+				<p class="foot">{ p.T("footer") }</p>
+			</footer>
+		</body>
+	</html>
+}
+
+templ mark() {
+	<svg viewBox="0 0 32 32" aria-hidden="true">
+		<rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"></rect>
+		<path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"></path>
+		<circle cx="8" cy="24" r="2.6" fill="currentColor"></circle>
+		<circle cx="24" cy="8" r="3.4" fill="currentColor"></circle>
+	</svg>
+}
+
+// Home is the public front page.
+templ Home(p Page) {
+	@layout(p, p.T("home.title")) {
+		<section class="hero-single stack">
+			<p class="eyebrow">{ p.T("home.eyebrow") }</p>
+			<h1>{ p.T("home.heading") }</h1>
+			<p class="lead">{ p.T("home.lead") }</p>
+			<p class="alert">{ p.T("home.soon") }</p>
+		</section>
+		<section class="section grid-2">
+			<div class="card card-accent stack-sm">
+				<h2>{ p.T("track.attack") }</h2>
+				<p class="muted">{ p.T("track.attack.text") }</p>
+			</div>
+			<div class="card card-accent track-defence stack-sm">
+				<h2>{ p.T("track.defence") }</h2>
+				<p class="muted">{ p.T("track.defence.text") }</p>
+			</div>
+		</section>
+	}
+}
+
+// Message is a page that only explains what happened. detail is shown as code,
+// for example a request id.
+templ Message(p Page, titleKey string, textKey string, detail ...string) {
+	@layout(p, p.T(titleKey)) {
+		<div class="empty">
+			<h1>{ p.T(titleKey) }</h1>
+			<p>
+				{ p.T(textKey) }
+				for _, d := range detail {
+					<code>{ d }</code>
+				}
+			</p>
+			<a class="btn btn-primary" href="/">{ p.T("error.back") }</a>
+		</div>
+	}
+}
