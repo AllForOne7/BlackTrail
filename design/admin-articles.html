@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Адмінка: статті · BlackTrail</title>
+<!-- Prototype only: the product serves fonts from its own origin. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/bt.css">
+<script src="assets/bt.js" defer></script>
+</head>
+<body class="has-proto">
+<a class="skip" href="#content">До змісту</a>
+<div class="app">
+<aside class="side"><a class="logo" href="admin-tasks.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a>
+<nav class="nav" aria-label="Головна навігація"><a href="admin-tasks.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h10"/></svg><span>Завдання</span></a><a href="admin-topics.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"/></svg><span>Теми</span></a><a href="admin-articles.html" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/></svg><span>Статті</span></a><a href="admin-users.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-5 12-5 13 0M16 5a3.5 3.5 0 0 1 0 6.6M18.5 15.5c2 .8 3 2.4 3 4.5"/></svg><span>Люди</span></a><a href="admin-attempts.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/></svg><span>Спроби</span></a></nav>
+<nav class="nav side-foot" aria-label="Додатково"><a href="dashboard.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>На сайт</span></a></nav></aside>
+<div>
+<header class="topbar"><a class="logo" href="landing.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a><span class="grow"></span><button type="button" class="btn btn-sm btn-ghost wide-only" data-toast="Мова: у продукті перемикає UK та EN">UK</button><button type="button" class="btn btn-sm btn-ghost btn-icon" data-theme aria-label="Змінити тему"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button><span class="admin-tag">АДМІН</span><span class="avatar av-4" aria-hidden="true">ad</span></header>
+<main class="main" id="content"><div class="page-head"><h1>Статті</h1><button type="button" class="btn btn-primary" data-toast="Нова чернетка">+ Нова стаття</button></div>
+<section class="card stack"><div class="row between"><div class="field grow"><label for="an">Назва</label><input class="input" id="an" value="Що розповідає robots.txt"></div><div class="tabs" role="tablist" aria-label="Мова"><button type="button" role="tab" aria-selected="true">UK ✓</button><button type="button" role="tab" aria-selected="false">EN †</button></div></div>
+<div class="split"><div class="field"><label for="am">Текст (Markdown)</label><textarea class="mono" id="am" rows="14">Файл `robots.txt` лежить у корені сайту.
+
+## Як виглядає файл
+```
+User-agent: *
+Disallow: /admin/
+```</textarea><p class="help">Сирий HTML не виконується. Картинки: PNG, JPEG, GIF, WebP.</p></div>
+<div><p class="label">Попередній перегляд</p><div class="preview prose small"><p>Файл <code>robots.txt</code> лежить у корені сайту.</p><h2>Як виглядає файл</h2><pre>User-agent: *
+Disallow: /admin/</pre></div></div></div>
+<div class="row"><button type="button" class="btn btn-primary" data-toast="Опубліковано">Опублікувати</button><button type="button" class="btn" data-toast="Чернетку збережено">Зберегти чернетку</button><button type="button" class="btn" data-toast="Вибір картинки">Додати картинку</button></div></section></main>
+</div>
+<nav class="bottom" aria-label="Навігація"><a href="admin-tasks.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h10"/></svg><span>Завдання</span></a><a href="admin-topics.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"/></svg><span>Теми</span></a><a href="admin-articles.html" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/></svg><span>Статті</span></a><a href="admin-users.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-5 12-5 13 0M16 5a3.5 3.5 0 0 1 0 6.6M18.5 15.5c2 .8 3 2.4 3 4.5"/></svg><span>Люди</span></a><a href="admin-attempts.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/></svg><span>Спроби</span></a></nav>
+</div>
+<div class="proto" role="group" aria-label="Стани прототипу"><a href="index.html">☰ екрани</a><button type="button" data-theme>тема</button></div>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Що розповідає robots.txt · BlackTrail</title>
+<!-- Prototype only: the product serves fonts from its own origin. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/bt.css">
+<script src="assets/bt.js" defer></script>
+</head>
+<body class="has-proto">
+<a class="skip" href="#content">До змісту</a>
+<div class="app">
+<aside class="side"><a class="logo" href="dashboard.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a>
+<nav class="nav" aria-label="Головна навігація"><a href="dashboard.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Мій шлях</span></a><a href="track.html" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/></svg><span>Треки</span></a><a href="tasks.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h10"/></svg><span>Завдання</span></a><a href="leaderboard.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-11"/></svg><span>Лідерборд</span></a><a href="profile.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg><span>Профіль</span></a></nav>
+<nav class="nav side-foot" aria-label="Додатково"><a href="settings.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg><span>Налаштування</span></a><a href="admin-tasks.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg><span>Адмінка</span></a></nav></aside>
+<div>
+<header class="topbar"><a class="logo" href="landing.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a><span class="grow"></span><button type="button" class="btn btn-sm btn-ghost wide-only" data-toast="Мова: у продукті перемикає UK та EN">UK</button><button type="button" class="btn btn-sm btn-ghost btn-icon" data-theme aria-label="Змінити тему"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button><span class="chip num">240 балів</span><a href="profile.html" aria-label="Мій профіль"><span class="avatar av-1" aria-hidden="true">ol</span></a></header>
+<main class="main" id="content"><p class="crumbs"><a href="track.html">⚔ Атака</a> / <a href="topic.html">Приховані шляхи</a></p>
+<div class="solve"><article class="prose card"><h1>Що розповідає robots.txt</h1><p class="muted small">4 хв читання</p>
+<p>Файл <code>robots.txt</code> лежить у корені сайту й підказує пошуковим роботам, куди їм не заходити. Це прохання, а не захист: прочитати його може будь-хто.</p>
+<h2 id="s1">Як виглядає файл</h2><pre>User-agent: *
+Disallow: /admin/
+Disallow: /old-shop/</pre>
+<p>Кожен рядок <code>Disallow</code> — це адреса, яку власник не хотів би бачити в пошуку. Для дослідника це список місць, які варто перевірити першими.</p>
+<h2 id="s2">Чому це небезпечно</h2><p>Якщо каталог закрито тільки записом у <code>robots.txt</code>, він відкритий. Доступ має обмежувати сервер: перевіркою прав або тим, що файлу там просто немає.</p>
+<h2 id="s3">Що робити власнику</h2><ul><li>Прибирати резервні копії з веб-каталогу.</li><li>Не перелічувати в <code>robots.txt</code> те, що треба приховати.</li></ul></article>
+<aside class="work stack"><nav class="card" aria-label="Зміст статті"><h2 class="label">Зміст</h2><p class="small"><a href="#s1">Як виглядає файл</a></p><p class="small"><a href="#s2">Чому це небезпечно</a></p><p class="small"><a href="#s3">Що робити власнику</a></p></nav>
+<div class="card"><h2 class="label">Спробуйте на практиці</h2><ul class="items"><li><span class="state state-now" title="Розпочато"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="sr">Розпочато</span></span><span class="grow"><a class="title" href="task.html">Забута резервна копія</a></span><span class="diff diff-2"><i aria-hidden="true"><b></b><b></b><b></b></i>Середнє</span><span class="chip num">100</span></li></ul></div></aside></div></main>
+</div>
+<nav class="bottom" aria-label="Навігація"><a href="dashboard.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Мій шлях</span></a><a href="track.html" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/></svg><span>Треки</span></a><a href="tasks.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h10"/></svg><span>Завдання</span></a><a href="leaderboard.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-11"/></svg><span>Лідерборд</span></a><a href="profile.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg><span>Профіль</span></a></nav>
+</div>
+<div class="proto" role="group" aria-label="Стани прототипу"><a href="index.html">☰ екрани</a><button type="button" data-theme>тема</button></div>
+</body>
+</html>

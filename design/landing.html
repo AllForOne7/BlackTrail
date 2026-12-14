@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Навчальна CTF-платформа · BlackTrail</title>
+<!-- Prototype only: the product serves fonts from its own origin. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/bt.css">
+<script src="assets/bt.js" defer></script>
+</head>
+<body class="has-proto">
+<a class="skip" href="#content">До змісту</a>
+<header class="public-top"><a class="logo" href="landing.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a><nav aria-label="Головна навігація"><a href="track.html">Треки</a><a href="tasks.html">Завдання</a><a href="leaderboard.html">Лідерборд</a></nav>
+<button type="button" class="btn btn-sm btn-ghost btn-icon" data-theme aria-label="Змінити тему"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button><a class="btn btn-sm" href="login.html">Увійти</a></header>
+<main id="content"><div class="wrap">
+<section class="hero"><div class="stack-lg">
+<p class="eyebrow">Практична кібербезпека · UK / EN</p>
+<h1>Пройдіть тропу від першого запиту до <em>знайденої вразливості</em></h1>
+<p class="lead">BlackTrail вчить на завданнях: прочитали коротку статтю, спробували самі, отримали прапор і бачите наступний крок.</p>
+<div class="row"><a class="btn btn-primary" href="task.html?state=guest">Спробувати перше завдання</a><a class="btn" href="register.html">Зареєструватися</a></div>
+<p class="small muted">Читати статті й умови можна без реєстрації. Email не потрібен.</p>
+</div><div class="card"><svg class="map" viewBox="0 0 490 320" role="img" aria-label="Тропа навчання: HTTP, приховані шляхи, cookie, SQL, логи"><path d="M40 250 C100 250 90 196 150 196 S200 232 250 232 S300 150 360 150 S390 62 440 62" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="7 9"/><g class="done"><circle cx="40" cy="250" r="13" fill="currentColor" stroke="currentColor" stroke-width="3"/><text x="40" y="292" text-anchor="middle" fill="currentColor" font-size="15">HTTP</text></g><g class="done"><circle cx="150" cy="196" r="13" fill="currentColor" stroke="currentColor" stroke-width="3"/><text x="150" y="238" text-anchor="middle" fill="currentColor" font-size="15">Шляхи</text></g><g class="now"><circle cx="250" cy="232" r="17" fill="currentColor" stroke="currentColor" stroke-width="3"/><text x="250" y="274" text-anchor="middle" fill="currentColor" font-size="15">Cookie</text></g><g class=""><circle cx="360" cy="150" r="13" fill="none" stroke="currentColor" stroke-width="3"/><text x="360" y="192" text-anchor="middle" fill="currentColor" font-size="15">SQL</text></g><g class=""><circle cx="440" cy="62" r="13" fill="none" stroke="currentColor" stroke-width="3"/><text x="440" y="104" text-anchor="middle" fill="currentColor" font-size="15">Логи</text></g></svg></div></section>
+
+<section class="section"><h2>Чому тут легше вчитися</h2><div class="grid-3"><div class="card"><p class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/></svg></p><h3>Спочатку зрозуміти</h3><p class="muted small">До кожного завдання є коротка стаття. Не треба гуглити, з чого почати.</p></div><div class="card"><p class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/></svg></p><h3>Видно, куди далі</h3><p class="muted small">Теми йдуть тропою. Кнопка «Продовжити» веде туди, де ви зупинилися.</p></div><div class="card"><p class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z"/></svg></p><h3>Підказки без штрафу</h3><p class="muted small">Застрягли — відкривайте по одній. Бали за це не знімають.</p></div><div class="card"><p class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg></p><h3>Атака і захист</h3><p class="muted small">Два треки: знайти слабке місце і помітити, коли його шукають у вас.</p></div></div></section>
+
+<section class="section"><h2>Як виглядає завдання</h2><p class="muted">Умова, підключення, відповідь і підказки — на одному екрані.</p>
+<div class="grid-2"><div class="card stack"><div class="row between"><h3>Забута резервна копія</h3><span class="diff diff-2"><i aria-hidden="true"><b></b><b></b><b></b></i>Середнє</span></div>
+<p class="muted small">Невелика крамниця переїхала на новий рушій. Старий сайт прибрали, але адміністратор поспішав. Знайдіть, що він залишив на сервері.</p>
+<pre>$ curl http://lab.example.test:8080/robots.txt
+User-agent: *
+Disallow: /old-shop/</pre></div>
+<div class="card stack"><p class="label">Прапор резервної копії</p><p class="input mono muted">BT{...}</p><p class="alert alert-ok"><span class="ok">✓</span><span>Зараховано: +60 балів. Завдання пройдено.</span></p><a class="btn btn-block" href="task.html">Відкрити приклад</a></div></div></section>
+
+<section class="section"><h2>Теми</h2><p class="muted">Два треки, теми по порядку.</p><div class="grid-3"><a class="card card-link" href="topic.html"><div class="row between"><span class="chip chip-attack">⚔ Атака</span><span class="diff diff-1"><i aria-hidden="true"><b></b><b></b><b></b></i>Легке</span></div><h3>Як працює веб</h3><p class="muted small">3 завдання</p></a><a class="card card-link" href="topic.html"><div class="row between"><span class="chip chip-attack">⚔ Атака</span><span class="diff diff-2"><i aria-hidden="true"><b></b><b></b><b></b></i>Середнє</span></div><h3>Приховані шляхи</h3><p class="muted small">3 завдання</p></a><a class="card card-link" href="topic.html"><div class="row between"><span class="chip chip-attack">⚔ Атака</span><span class="diff diff-3"><i aria-hidden="true"><b></b><b></b><b></b></i>Складне</span></div><h3>SQL-ін’єкції</h3><p class="muted small">2 завдання</p></a><a class="card card-link" href="topic.html"><div class="row between"><span class="chip chip-defence">⛨ Захист</span><span class="diff diff-2"><i aria-hidden="true"><b></b><b></b><b></b></i>Середнє</span></div><h3>Читання логів</h3><p class="muted small">3 завдання</p></a><a class="card card-link" href="topic.html"><div class="row between"><span class="chip chip-defence">⛨ Захист</span><span class="diff diff-2"><i aria-hidden="true"><b></b><b></b><b></b></i>Середнє</span></div><h3>Закриваємо дірки</h3><p class="muted small">2 завдання</p></a></div></section>
+
+<section class="section"><div class="card card-accent row between"><div><h2>Перший крок займає п’ять хвилин</h2><p class="muted">Прочитайте про HTTP і надішліть свій перший запит.</p></div><a class="btn btn-primary" href="register.html">Почати</a></div></section>
+<footer class="foot row between"><a class="logo" href="landing.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a><span>Навчайтеся тільки на власних системах і навчальних стендах.</span><span class="row"><a href="leaderboard.html">Лідерборд</a><a href="login.html">Увійти</a></span></footer>
+</div></main>
+<div class="proto" role="group" aria-label="Стани прототипу"><a href="index.html">☰ екрани</a><button type="button" data-theme>тема</button></div>
+</body>
+</html>

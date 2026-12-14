@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Реєстрація · BlackTrail</title>
+<!-- Prototype only: the product serves fonts from its own origin. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/bt.css">
+<script src="assets/bt.js" defer></script>
+</head>
+<body class="has-proto">
+<a class="skip" href="#content">До змісту</a>
+<header class="public-top"><a class="logo" href="landing.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M8 24h9a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="2.6" fill="currentColor"/><circle cx="24" cy="8" r="3.4" fill="currentColor"/></svg><span>Black<em>Trail</em></span></a><nav aria-label="Головна навігація"><a href="track.html">Треки</a><a href="tasks.html">Завдання</a><a href="leaderboard.html">Лідерборд</a></nav>
+<button type="button" class="btn btn-sm btn-ghost btn-icon" data-theme aria-label="Змінити тему"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg></button><a class="btn btn-sm" href="login.html">Увійти</a></header>
+<main id="content"><div class="auth"><div class="card auth-card stack">
+<div><h1>Реєстрація</h1><p class="muted small">Тільки нік і пароль. Email не питаємо.</p></div>
+<p class="alert alert-ok" role="status" data-show="success" hidden><span class="ok">✓</span><span>Акаунт створено. Повертаємо вас до завдання…</span></p>
+<form id="register-form" class="stack" novalidate>
+<div class="field"><label for="nick">Нік</label><input class="input" id="nick" autocomplete="username" required minlength="3" maxlength="32">
+<p class="help">3–32 символи: латиниця, цифри, _ . -  Нік бачать усі, змінити його самому не можна.</p>
+<p class="error" data-show="invalid" hidden>✕ Щонайменше 3 символи</p><p class="error" data-show="taken" hidden>✕ Нік «olena» вже зайнятий</p></div>
+<div class="field"><label for="pass">Пароль</label><input class="input" id="pass" type="password" autocomplete="new-password" required minlength="8"><p class="help">Щонайменше 8 символів.</p><p class="error" id="pass-e" data-show="invalid" hidden>✕ Щонайменше 8 символів</p></div>
+<button class="btn btn-primary btn-block" type="submit" data-show="default invalid taken success">Створити акаунт</button>
+<button class="btn btn-primary btn-block" type="button" aria-busy="true" disabled data-show="loading" hidden>Створюємо…</button>
+</form>
+<p class="small">Вже є акаунт? <a href="login.html">Увійти</a></p></div></div></main>
+<div class="proto" role="group" aria-label="Стани прототипу"><a href="index.html">☰ екрани</a><button type="button" data-state="default">форма</button><button type="button" data-state="invalid">помилки</button><button type="button" data-state="taken">нік зайнятий</button><button type="button" data-state="loading">завантаження</button><button type="button" data-state="success">успіх</button><button type="button" data-theme>тема</button></div>
+</body>
+</html>
