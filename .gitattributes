@@ -1,0 +1,3 @@
+# Read by sh and psql inside containers: keep LF on Windows too.
+*.sh  text eol=lf
+*.sql text eol=lf
