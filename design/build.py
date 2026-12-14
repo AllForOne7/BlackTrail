@@ -563,7 +563,7 @@ Disallow: /admin/</pre></div></div></div>
     log = [["14 груд, 15:02", "admin", "Опублікував завдання «Забута резервна копія»"], ["14 груд, 14:40", "admin", "Скинув пароль користувачу olena"], ["13 груд, 19:11", "iryna", "Створила чернетку «Слід веб-сканера»"]]
     body = f"""<div class="page-head"><h1>Спроби й журнал</h1></div>
 <div class="tabs" role="tablist" aria-label="Розділ"><button type="button" role="tab" data-state="hard">Де застрягають</button><button type="button" role="tab" data-state="log">Журнал дій</button></div><p></p>
-<div{st("hard", "hard")}><p class="small muted">Частка невірних відповідей за 90 днів. Самі відповіді тут не показуються.</p>{admin_table("Складні питання", ["Питання", "Невірних", "Розв’язали", "Частка невірних"], hard)}</div>
+<div{st("hard", "hard")}><p class="small muted">Частка невірних відповідей за 90 днів. Самі відповіді не зберігаються.</p>{admin_table("Складні питання", ["Питання", "Невірних", "Розв’язали", "Частка невірних"], hard)}</div>
 <div{st("log", "hard")}>{admin_table("Журнал", ["Коли", "Хто", "Дія"], log)}</div>"""
     page("admin-attempts.html", "Адмінка: спроби", shell("a-stats", body, admin=True), states=())
 
