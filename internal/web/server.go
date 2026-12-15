@@ -40,6 +40,10 @@ type Options struct {
 	Files          *files.Dir    // nil: files cannot be downloaded
 	Editor         Editing       // nil: the editor does not exist
 	People         Managing      // nil: the pages of accounts do not exist
+	Journal        Journal       // nil: the journal of changes does not exist
+	Stats          Statistics    // nil: the statistics of wrong answers do not exist
+	Library        Library       // nil: the library of files does not exist
+	Sweep          Sweeper       // nil: the check of the file storage does not exist
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
 }
@@ -109,6 +113,7 @@ func (s *server) routes() []route {
 		{"GET", "/me", student, s.me},
 		{"GET", "/me/settings", student, s.settingsForm},
 		{"POST", "/me/settings", student, s.settingsSave},
+		{"POST", "/me/delete", student, s.accountDelete},
 		{"GET", passwordPath, student, s.passwordForm},
 		{"POST", passwordPath, student, s.passwordSave},
 		{"GET", "/admin", author, s.adminOverview},
@@ -123,11 +128,14 @@ func (s *server) routes() []route {
 		{"POST", "/admin/tasks", author, s.adminTaskCreate},
 		{"GET", "/admin/tasks/{id}", author, s.adminTaskEdit},
 		{"POST", "/admin/tasks/{id}", author, s.adminTaskSave},
+		{"GET", "/admin/tasks/{id}/preview", author, s.adminTaskPreview},
+		{"GET", "/admin/tasks/{id}/files/{fileID}", author, s.adminTaskFile},
 		{"GET", "/admin/articles", author, s.adminArticles},
 		{"GET", "/admin/articles/new", author, s.adminArticleNew},
 		{"POST", "/admin/articles", author, s.adminArticleCreate},
 		{"GET", "/admin/articles/{id}", author, s.adminArticleEdit},
 		{"POST", "/admin/articles/{id}", author, s.adminArticleSave},
+		{"GET", "/admin/articles/{id}/preview", author, s.adminArticlePreview},
 		{"GET", "/admin/articles/{id}/images/{imageID}", author, s.adminArticleImage},
 		{"POST", "/admin/articles/{id}/images", author, s.adminImageAdd},
 		{"POST", "/admin/articles/{id}/images/{imageID}/delete", author, s.adminImageDelete},
@@ -142,6 +150,15 @@ func (s *server) routes() []route {
 		{"POST", "/admin/users/{id}/unblock", admin, s.adminUserUnblock},
 		{"POST", "/admin/users/{id}/signout", admin, s.adminUserSignOut},
 		{"POST", "/admin/users/{id}/password", admin, s.adminUserPassword},
+		{"POST", "/admin/users/{id}/delete", admin, s.adminUserDelete},
+		{"GET", "/admin/attempts", author, s.adminAttempts},
+		{"GET", "/admin/files", admin, s.adminLibrary},
+		{"GET", "/admin/files/storage", admin, s.adminStorage},
+		{"POST", "/admin/files/storage", admin, s.adminStorageRun},
+		{"GET", "/admin/files/{kind}/{id}", admin, s.adminLibraryItem},
+		{"POST", "/admin/files/{kind}/{id}/delete", admin, s.adminLibraryRemove},
+		{"GET", "/admin/audit", admin, s.adminAudit},
+		{"GET", "/admin/audit/{id}", admin, s.adminAuditEvent},
 		{"GET", "/healthz", open, s.healthz},
 		{"GET", "/readyz", open, s.readyz},
 		{"GET", "/static/*", open, func(w http.ResponseWriter, r *http.Request) {

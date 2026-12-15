@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -75,5 +76,37 @@ func TestAnswerKey(t *testing.T) {
 	c, err = Load(env(map[string]string{"BLACKTRAIL_DATABASE_URL": "x"}))
 	if err != nil || c.AnswerKey != nil {
 		t.Fatalf("an unset key must stay empty: %v %v", c.AnswerKey, err)
+	}
+}
+
+func TestOrphanCleanupSettings(t *testing.T) {
+	base := map[string]string{"BLACKTRAIL_DATABASE_URL": "x"}
+	with := func(k, v string) map[string]string {
+		m := map[string]string{}
+		for a, b := range base {
+			m[a] = b
+		}
+		m[k] = v
+		return m
+	}
+	c, err := Load(env(base))
+	if err != nil || c.OrphanCleanup != "report" || c.OrphanMinAge != 24*time.Hour {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	for _, mode := range []string{"report", "delete", "off"} {
+		if c, err := Load(env(with("BLACKTRAIL_ORPHAN_CLEANUP", mode))); err != nil || c.OrphanCleanup != mode {
+			t.Errorf("%s: %+v %v", mode, c.OrphanCleanup, err)
+		}
+	}
+	if c, err := Load(env(with("BLACKTRAIL_ORPHAN_MIN_AGE_HOURS", "72"))); err != nil || c.OrphanMinAge != 72*time.Hour {
+		t.Errorf("age: %v %v", c.OrphanMinAge, err)
+	}
+	for k, v := range map[string]string{"BLACKTRAIL_ORPHAN_CLEANUP": "yes", "BLACKTRAIL_ORPHAN_MIN_AGE_HOURS": "0"} {
+		if _, err := Load(env(with(k, v))); err == nil {
+			t.Errorf("%s=%s was accepted", k, v)
+		}
+	}
+	if _, err := Load(env(with("BLACKTRAIL_ORPHAN_MIN_AGE_HOURS", "99999"))); err == nil {
+		t.Error("a huge age was accepted")
 	}
 }

@@ -37,6 +37,7 @@
 .admin .btn-icon svg { margin:auto; width:16px; height:16px }
 .admin .btn[disabled] { opacity:.5; cursor:not-allowed }
 .admin .empty svg { width:32px; height:32px }
+.admin .num-in { width:7rem }
 .admin .thumb { width:64px; height:64px; object-fit:cover; border-radius:var(--r-ctl); border:1px solid var(--line); background:var(--sunk); flex:none }
 .admin .image-row { align-items:flex-start }
 .admin .items li { flex-wrap:wrap }
@@ -51,3 +52,10 @@
   .admin .dash, .admin .ed-a { grid-template-columns:minmax(0,1fr) }
   .admin .pub-panel { position:static }
 }
+
+.admin .bars { width:100%; height:9rem; display:block }
+.admin .bar { fill:var(--accent) }
+.admin .bar:hover { opacity:.7 }
+.admin .between { justify-content:space-between }
+.admin a.sort { color:inherit; text-decoration:none }
+.admin a.sort.on { color:var(--accent); font-weight:600 }

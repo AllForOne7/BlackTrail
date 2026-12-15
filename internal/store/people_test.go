@@ -7,15 +7,17 @@ import (
 	"testing"
 
 	"github.com/AllForOne7/BlackTrail/internal/auth"
+	"github.com/AllForOne7/BlackTrail/internal/editor"
 	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/store"
 )
 
 type peopleFixture struct {
 	*fixture
-	svc2  *auth.Service
-	svc   *people.Service
-	admin people.Actor
+	svc2   *auth.Service
+	svc    *people.Service
+	people *people.Service
+	admin  people.Actor
 }
 
 func newPeopleFixture(t *testing.T) *peopleFixture {
@@ -25,8 +27,8 @@ func newPeopleFixture(t *testing.T) *peopleFixture {
 		t.Fatal(err)
 	}
 	id := int64(f.count(t, "SELECT id FROM users WHERE handle = 'boss'"))
-	return &peopleFixture{fixture: f, svc2: f.svc, admin: people.Actor{ID: id, Handle: "boss", Role: "admin"},
-		svc: people.NewService(people.Options{Store: store.NewPeopleStore(f.store), Creds: f.svc})}
+	ps := people.NewService(people.Options{Store: store.NewPeopleStore(f.store), Creds: f.svc})
+	return &peopleFixture{fixture: f, svc2: f.svc, admin: people.Actor{ID: id, Handle: "boss", Role: "admin"}, svc: ps, people: ps}
 }
 
 // login signs in from a fixed address; it returns the account on success.
@@ -240,4 +242,16 @@ func TestPeopleListFiltersAndCounts(t *testing.T) {
 	if l.Rows[0].Handle != "writer" || l.PageCount != 1 {
 		t.Errorf("order: %+v", l.Rows[0])
 	}
+}
+
+// editorOn is the rules of the editor on the database of a fixture.
+type editorOn struct{ *editor.Service }
+
+func newEditorOn(t *testing.T, f *fixture) *editorOn {
+	t.Helper()
+	return &editorOn{editor.NewService(editor.Options{Store: store.NewEditorStore(f.store), Key: answerKey})}
+}
+
+func (e *editorOn) adminActor(f *peopleFixture) editor.Actor {
+	return editor.Actor{ID: f.admin.ID, Handle: f.admin.Handle, Role: "admin"}
 }

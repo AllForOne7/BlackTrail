@@ -23,7 +23,8 @@ type staffService interface {
 const adminUsage = `usage:
   blacktrail admin create <handle>   make an administrator with a temporary password
   blacktrail admin reset <handle>    give an account a new temporary password and end its sessions
-  blacktrail admin demo              add a demo topic with two tasks, an article and a file to try the platform`
+  blacktrail admin demo              add a demo topic with two tasks, an article and a file to try the platform
+  blacktrail admin files check|clean|verify   look at the file storage (see "admin files")`
 
 // runAdmin runs "admin create|reset <handle>". The temporary password goes to
 // out, once, and nowhere else: not to the log and not to the database in clear.

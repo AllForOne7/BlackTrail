@@ -14,6 +14,7 @@ type ArticleView struct {
 	Fallback, Guest                 bool
 	Contents                        []ContentsItem
 	Tasks                           []CatalogItem
+	Preview                         *PreviewInfo // set on the page "as a student" in the editor
 }
 
 // Article is an article: the text on the left, the table of contents and the
@@ -21,6 +22,9 @@ type ArticleView struct {
 templ Article(p Page, a ArticleView) {
 	@layout(p, a.Title) {
 		<section class={ "stack-lg", templ.KV("track-defence", a.Track == "defence") }>
+			if a.Preview != nil {
+				@previewBar(p, a.Preview)
+			}
 			if a.Topic != "" {
 				<p class="crumbs small muted"><span>{ p.T("track." + a.Track) }</span> / <span>{ a.Topic }</span></p>
 			}
@@ -48,7 +52,7 @@ templ Article(p Page, a ArticleView) {
 							<ul class="items">
 								for _, t := range a.Tasks {
 									<li>
-										<span class="grow"><a class="title" href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></span>
+										<span class="grow"><a class="title" href={ templ.SafeURL(t.Link()) }>{ t.Title }</a></span>
 										<span class={ "diff diff-" + itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + itoa(t.Difficulty)) }</span>
 										if t.Status != "" {
 											<span class={ statusChip(t.Status) }>{ statusMark(t.Status) }{ p.T("catalog.card." + t.Status) }</span>

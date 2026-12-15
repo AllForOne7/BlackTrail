@@ -125,12 +125,20 @@ type Store interface {
 	ResetPassword(ctx context.Context, id int64, passwordHash string, a Actor) error
 	// EndSessions removes every session and says how many there were.
 	EndSessions(ctx context.Context, id int64, a Actor) (int, error)
+	// Delete erases the account for good in one transaction: the entry of the
+	// journal, the sessions, the progress and the attempts go with it, the name
+	// in the older entries of the journal becomes a number, and content and
+	// files stay without an author. self tells that the person asked for it
+	// themselves. It returns ErrLastAdmin.
+	Delete(ctx context.Context, id int64, a Actor, self bool) error
 }
 
 // Credentials makes temporary passwords. The plain text goes to the person
 // who asked and nowhere else; only the hash is stored.
 type Credentials interface {
 	NewTemporary(ctx context.Context) (password, hash string, err error)
+	// Verify checks the password of an account and counts wrong guesses.
+	Verify(ctx context.Context, userID int64, password string) error
 }
 
 // Options are the parts of a Service.
@@ -287,4 +295,43 @@ func (s *Service) EndSessions(ctx context.Context, a Actor, id int64) (int, erro
 		return 0, ErrSelf
 	}
 	return s.store.EndSessions(ctx, id, a)
+}
+
+// Delete erases the account of somebody else. The handle must be typed, the
+// check is here and not only on the page; the last administrator stays.
+func (s *Service) Delete(ctx context.Context, a Actor, id int64, confirm string) error {
+	if err := gate(a); err != nil {
+		return err
+	}
+	if id == a.ID {
+		return ErrSelf // one's own account goes through DeleteSelf, with the password
+	}
+	acc, err := s.store.Account(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(confirm), acc.Handle) {
+		return ErrConfirm
+	}
+	return s.store.Delete(ctx, id, a, false)
+}
+
+// DeleteSelf erases the account of the person who asks, if they prove it with
+// the password and type their handle. It works for every role, not only for
+// administrators; the last administrator cannot leave.
+func (s *Service) DeleteSelf(ctx context.Context, a Actor, password, confirm string) error {
+	if a.ID == 0 {
+		return ErrNotFound
+	}
+	acc, err := s.store.Account(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(confirm), acc.Handle) {
+		return ErrConfirm
+	}
+	if err := s.creds.Verify(ctx, a.ID, password); err != nil {
+		return err
+	}
+	return s.store.Delete(ctx, a.ID, Actor{ID: a.ID, Handle: acc.Handle, Role: acc.Role}, true)
 }

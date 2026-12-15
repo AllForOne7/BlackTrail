@@ -64,6 +64,9 @@ type TaskView struct {
 	Prev, Next               *LinkView
 	Articles                 []ArticleLink
 	Files                    []FileLink
+	// Preview is set on the page "as a student" in the editor: nothing on it is sent anywhere.
+	Preview  *PreviewInfo
+	FileBase string // where the files are fetched from when it is not the public address
 }
 
 func (p Page) difficultyName(n int) string { return p.T("task.diff." + strconv.Itoa(n)) }
@@ -76,6 +79,27 @@ func (t TaskView) trackClass() string {
 }
 
 func (t TaskView) action() string { return "/tasks/" + t.Slug }
+
+func (t TaskView) fileURL(id int64) string {
+	if t.FileBase != "" {
+		return t.FileBase + strconv.FormatInt(id, 10)
+	}
+	return t.action() + "/files/" + strconv.FormatInt(id, 10)
+}
+
+// previewBar tells that the page is a preview and leads back to the editor.
+templ previewBar(p Page, v *PreviewInfo) {
+	<div class="alert alert-warn preview-bar" role="note">
+		<span>
+			<strong>{ p.T("ed.asstudent.title") }</strong>
+			{ " " + p.T("ed.asstudent.text") }
+			if v.Status != "published" {
+				{ " " + p.T("ed.asstudent.unpublished") }
+			}
+		</span>
+		<a class="btn btn-sm" href={ templ.SafeURL(v.EditURL) }>← { p.T("ed.asstudent.back") }</a>
+	</div>
+}
 
 func verdictClass(kind string) string {
 	switch kind {
@@ -102,6 +126,9 @@ func verdictMark(kind string) string {
 templ Task(p Page, t TaskView) {
 	@layout(p, t.Title) {
 		<section class={ "stack-lg", templ.KV("track-defence", t.Track == "defence") }>
+			if t.Preview != nil {
+				@previewBar(p, t.Preview)
+			}
 			<div class="stack-sm">
 				<p class="crumbs small muted">
 					<span>{ p.T("track." + t.Track) }</span> / <span>{ t.TopicTitle }</span>
@@ -179,7 +206,7 @@ templ Task(p Page, t TaskView) {
 										for _, f := range t.Files {
 											<li>
 												<span class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M12 11v6M9.5 14.5 12 17l2.5-2.5"></path></svg></span>
-												<span class="grow"><a class="title" href={ templ.SafeURL(t.action() + "/files/" + strconv.FormatInt(f.ID, 10)) }>{ f.Name }</a></span>
+												<span class="grow"><a class="title" href={ templ.SafeURL(t.fileURL(f.ID)) }>{ f.Name }</a></span>
 												<span class="xs muted num">{ f.Size }</span>
 											</li>
 										}
@@ -207,6 +234,18 @@ templ questionsCard(p Page, t TaskView) {
 				<p class="small">{ q.Prompt }</p>
 				if q.Solved {
 					<p class="ok small">✓ { p.Tf("task.solved", p.Points(q.Earned)) }</p>
+				} else if t.Preview != nil {
+					<div class="stack-sm">
+						<div class="answer">
+							<label class="sr" for={ "a" + strconv.FormatInt(q.ID, 10) }>{ p.Tf("task.answer.label", q.Number) }</label>
+							<input class="input mono" id={ "a" + strconv.FormatInt(q.ID, 10) } disabled placeholder={ q.Format }/>
+							<button type="button" class="btn btn-primary" disabled>{ p.T("task.check") }</button>
+						</div>
+						if q.Format != "" {
+							<p class="help">{ p.Tf("task.format", q.Format) }</p>
+						}
+						<p class="help">{ p.T("ed.asstudent.noanswer") }</p>
+					</div>
 				} else {
 					<form method="post" action={ templ.SafeURL(t.action() + "/answer") } class="stack-sm" novalidate data-once>
 						<input type="hidden" name="question" value={ strconv.FormatInt(q.ID, 10) }/>
@@ -286,7 +325,9 @@ templ hintsCard(p Page, t TaskView) {
 			for _, h := range t.Hints {
 				<p class="hint-item"><strong>{ p.Tf("task.hint.n", h.Number) }.</strong> { h.Text }</p>
 			}
-			if t.NextHint != 0 {
+			if t.Preview != nil {
+				<p class="help">{ p.T("ed.asstudent.hints") }</p>
+			} else if t.NextHint != 0 {
 				<form method="post" action={ templ.SafeURL(t.action() + "/hint") } data-once>
 					<input type="hidden" name="hint" value={ strconv.FormatInt(t.NextHint, 10) }/>
 					<button type="submit" class="btn btn-block" data-busy={ p.T("task.checking") }>{ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) }</button>

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds everything the process needs to start.
@@ -36,6 +37,12 @@ type Config struct {
 	LoginPerMinute     int // per address and name
 	LoginAddrPerMinute int // per address
 	RegisterPerHour    int // per address
+	// OrphanCleanup is what the daily sweep of the file storage does with files
+	// that have no record: "report" (the default) only logs them, "delete"
+	// removes them after the waiting period, "off" does not run.
+	OrphanCleanup string
+	// OrphanMinAge is the waiting period: younger files are never judged.
+	OrphanMinAge time.Duration
 	// HashConcurrency is how many passwords may be hashed at once. Zero means
 	// the number of processors, at most four.
 	HashConcurrency int
@@ -90,6 +97,19 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("%s: %w", n.name, err)
 		}
 	}
+	switch mode := getenv("BLACKTRAIL_ORPHAN_CLEANUP"); mode {
+	case "", "report":
+		c.OrphanCleanup = "report"
+	case "delete", "off":
+		c.OrphanCleanup = mode
+	default:
+		return Config{}, errors.New(`BLACKTRAIL_ORPHAN_CLEANUP: must be "report", "delete" or "off"`)
+	}
+	hours, err := number(getenv("BLACKTRAIL_ORPHAN_MIN_AGE_HOURS"), 24, 1, 24*90)
+	if err != nil {
+		return Config{}, fmt.Errorf("BLACKTRAIL_ORPHAN_MIN_AGE_HOURS: %w", err)
+	}
+	c.OrphanMinAge = time.Duration(hours) * time.Hour
 	if c.LoginPerMinute > c.LoginAddrPerMinute {
 		c.LoginAddrPerMinute = c.LoginPerMinute // one name cannot be allowed more than the whole address
 	}

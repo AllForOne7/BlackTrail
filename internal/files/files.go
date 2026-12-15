@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"time"
 )
 
 // ErrNotFound is returned for a key that is not a stored file.
@@ -107,7 +108,113 @@ func (d *Dir) Remove(key string) error {
 	if !ValidKey(key) {
 		return ErrNotFound
 	}
-	if err := os.Remove(d.root + "/files/" + key); err != nil && !errors.Is(err, os.ErrNotExist) {
+	root, err := os.OpenRoot(d.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("opening the data directory: %w", err)
+	}
+	defer root.Close()
+	if err := root.Remove("files/" + key); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Entry is one thing found in the directory of files.
+type Entry struct {
+	Name    string
+	Size    int64
+	ModTime time.Time
+	Regular bool // a plain file: not a directory, a link or anything else
+}
+
+// List returns what is in the directory of files, without opening any of it.
+// A directory that does not exist yet is empty. The directory is read through
+// os.Root, and links are reported as what they are, never followed.
+func (d *Dir) List() ([]Entry, error) {
+	root, err := os.OpenRoot(d.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("opening the data directory: %w", err)
+	}
+	defer root.Close()
+	dir, err := root.OpenRoot("files")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("opening the directory of files: %w", err)
+	}
+	defer dir.Close()
+	f, err := dir.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("reading the directory of files: %w", err)
+	}
+	defer f.Close()
+	list, err := f.ReadDir(-1)
+	if err != nil {
+		return nil, fmt.Errorf("reading the directory of files: %w", err)
+	}
+	out := make([]Entry, 0, len(list))
+	for _, e := range list {
+		info, err := e.Info()
+		if err != nil {
+			continue // gone while we looked
+		}
+		out = append(out, Entry{Name: e.Name(), Size: info.Size(), ModTime: info.ModTime(), Regular: info.Mode().IsRegular()})
+	}
+	return out, nil
+}
+
+// Stat describes a stored file without opening it. ok is false when there is
+// no plain file under the key.
+func (d *Dir) Stat(key string) (e Entry, ok bool, err error) {
+	if !ValidKey(key) {
+		return Entry{}, false, nil
+	}
+	root, err := os.OpenRoot(d.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return Entry{}, false, nil
+	}
+	if err != nil {
+		return Entry{}, false, fmt.Errorf("opening the data directory: %w", err)
+	}
+	defer root.Close()
+	info, err := root.Lstat("files/" + key)
+	if errors.Is(err, os.ErrNotExist) {
+		return Entry{}, false, nil
+	}
+	if err != nil {
+		return Entry{}, false, fmt.Errorf("looking at a file: %w", err)
+	}
+	return Entry{Name: key, Size: info.Size(), ModTime: info.ModTime(), Regular: info.Mode().IsRegular()}, info.Mode().IsRegular(), nil
+}
+
+var tempPattern = regexp.MustCompile(`^tmp-[0-9]{1,20}$`)
+
+// IsTemp tells whether name is one that the server gives to a file while it is
+// being uploaded.
+func IsTemp(name string) bool { return tempPattern.MatchString(name) }
+
+// RemoveTemp deletes a leftover of an upload that never finished. Only names
+// the server itself gives to such files are accepted.
+func (d *Dir) RemoveTemp(name string) error {
+	if !tempPattern.MatchString(name) {
+		return ErrNotFound
+	}
+	root, err := os.OpenRoot(d.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("opening the data directory: %w", err)
+	}
+	defer root.Close()
+	if err := root.Remove("files/" + name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

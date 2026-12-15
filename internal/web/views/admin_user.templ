@@ -289,6 +289,19 @@ templ AdminUserPage(p Page, v AdminUser) {
 								</div>
 							</details>
 						</form>
+						<form method="post" action={ userURL(v.ID, "/delete") }>
+							<details class="confirm">
+								<summary class="btn btn-sm btn-danger">{ p.T("ed.user.delete") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.user.delete.text") }</p>
+									<div class="field">
+										<label for="delete_confirm">{ p.Tf("ed.user.delete.type", v.Handle) }</label>
+										<input class="input mono" id="delete_confirm" name="delete_confirm" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={ v.Handle } maxlength="64" required/>
+									</div>
+									<button class="btn btn-danger btn-block" type="submit">{ p.T("ed.user.delete.confirm") }</button>
+								</div>
+							</details>
+						</form>
 						if v.Active {
 							<form method="post" action={ userURL(v.ID, "/block") }>
 								<details class="confirm">

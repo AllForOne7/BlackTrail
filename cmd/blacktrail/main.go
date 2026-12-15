@@ -22,14 +22,19 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/AllForOne7/BlackTrail/internal/attempts"
+	"github.com/AllForOne7/BlackTrail/internal/audit"
 	"github.com/AllForOne7/BlackTrail/internal/auth"
 	"github.com/AllForOne7/BlackTrail/internal/config"
 	"github.com/AllForOne7/BlackTrail/internal/database"
 	"github.com/AllForOne7/BlackTrail/internal/editor"
 	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/library"
 	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/store"
+	"github.com/AllForOne7/BlackTrail/internal/sweep"
+	"github.com/AllForOne7/BlackTrail/internal/upkeep"
 	"github.com/AllForOne7/BlackTrail/internal/web"
 )
 
@@ -104,6 +109,22 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	go accounts.Maintain(ctx, time.Hour)
+	st := store.New(pool)
+	sw := newSweep(cfg, pool, log)
+	jobs := []upkeep.Job{
+		{Name: "purge wrong answers", Every: 6 * time.Hour, Run: func(ctx context.Context) (string, error) {
+			n, err := st.PurgeAttempts(ctx, time.Now().Add(-attempts.Retention))
+			return fmt.Sprintf("removed %d rows older than %d days", n, int(attempts.Retention.Hours()/24)), err
+		}},
+	}
+	if cfg.OrphanCleanup != "off" {
+		jobs = append(jobs, upkeep.Job{Name: "sweep the file storage", Every: 24 * time.Hour, Run: func(ctx context.Context) (string, error) {
+			// "report" only looks; the counts go to the log either way.
+			rep, err := sw.Run(ctx, sweep.Mode{Delete: cfg.OrphanCleanup == "delete"})
+			return fmt.Sprintf("orphans %d, removed %d, refused %q", rep.Orphans, rep.Removed, rep.Refused), err
+		}})
+	}
+	go upkeep.Run(ctx, log, time.Minute, jobs...)
 
 	srv := &http.Server{
 		Addr: cfg.Addr,
@@ -112,6 +133,10 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Learn:        learn.NewService(learn.Options{Store: store.New(pool), Key: cfg.AnswerKey}),
 			Files:        files.New(cfg.DataDir),
 			Editor:       editor.NewService(editor.Options{Store: store.NewEditorStore(store.New(pool)), Key: cfg.AnswerKey}),
+			Sweep:        sw,
+			Library:      library.NewService(store.NewLibraryStore(store.New(pool))),
+			Stats:        attempts.NewService(store.NewAttemptsStore(store.New(pool))),
+			Journal:      audit.NewService(store.NewAuditStore(store.New(pool))),
 			People:       people.NewService(people.Options{Store: store.NewPeopleStore(store.New(pool)), Creds: accounts}),
 			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 		}),
@@ -147,6 +172,9 @@ func admin(ctx context.Context, cfg config.Config, log *slog.Logger, args []stri
 	if len(args) == 1 && args[0] == "demo" {
 		return runDemo(ctx, cfg, store.New(pool), os.Stdout)
 	}
+	if len(args) >= 1 && args[0] == "files" {
+		return runFiles(ctx, newSweep(cfg, pool, log), os.Stdout, args[1:])
+	}
 	// One hash at a time is enough for a person at a keyboard.
 	cfg.HashConcurrency = 1
 	svc, err := newAccounts(cfg, pool, log)
@@ -154,6 +182,11 @@ func admin(ctx context.Context, cfg config.Config, log *slog.Logger, args []stri
 		return err
 	}
 	return runAdmin(ctx, svc, os.Stdout, args)
+}
+
+// newSweep assembles the check of the file storage.
+func newSweep(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) *sweep.Service {
+	return sweep.NewService(sweep.Options{Disk: files.New(cfg.DataDir), Store: store.NewSweepStore(store.New(pool)), Log: log, MinAge: cfg.OrphanMinAge})
 }
 
 // newAccounts assembles the sign-in code. Hashing is the costliest thing the

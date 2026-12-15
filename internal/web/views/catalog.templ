@@ -11,6 +11,15 @@ type CatalogItem struct {
 	Difficulty, Points                 int
 	Status                             string // "new", "started", "done"; empty for a guest
 	Fallback                           bool
+	URL                                string // when it is not the public address of the task
+}
+
+// Link is where the task is.
+func (c CatalogItem) Link() string {
+	if c.URL != "" {
+		return c.URL
+	}
+	return "/tasks/" + c.Slug
 }
 
 // CatalogView is what the catalog shows. Texts are in the language of the page.

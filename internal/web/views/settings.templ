@@ -6,6 +6,7 @@ type SettingsForm struct {
 	Errors             map[string]string // field name to text key
 	Banner, Kind       string            // text key and "ok", "warn" or "err"
 	Seconds            int
+	CanDelete          bool // the deletion of one's own account is wired
 }
 
 // PasswordForm is what the password page shows.
@@ -70,6 +71,32 @@ templ Settings(p Page, f SettingsForm) {
 				<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("settings.save") }</button>
 			</form>
 			<p><a href="/me/password">{ p.T("settings.password") }</a></p>
+			if f.CanDelete && p.User != nil {
+				<section class="card stack-sm danger-zone" aria-labelledby="del-h">
+					<h2 class="label" id="del-h">{ p.T("settings.delete.title") }</h2>
+					<p class="small">{ p.T("settings.delete.text") }</p>
+					<details class="confirm" open?={ f.Errors["delete_password"] != "" || f.Errors["delete_confirm"] != "" }>
+						<summary class="btn btn-sm btn-danger">{ p.T("settings.delete.open") }</summary>
+						<form method="post" action="/me/delete" class="stack-sm" novalidate data-once>
+							<div class="field">
+								<label for="del-pass">{ p.T("settings.delete.password") }</label>
+								<input class="input" id="del-pass" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+								if f.Errors["delete_password"] != "" {
+									<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["delete_password"]) }</p>
+								}
+							</div>
+							<div class="field">
+								<label for="del-confirm">{ p.Tf("settings.delete.confirm", p.User.Handle) }</label>
+								<input class="input mono" id="del-confirm" name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={ p.User.Handle } maxlength="64" required/>
+								if f.Errors["delete_confirm"] != "" {
+									<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["delete_confirm"]) }</p>
+								}
+							</div>
+							<button class="btn btn-danger" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("settings.delete.btn") }</button>
+						</form>
+					</details>
+				</section>
+			}
 		</section>
 	}
 }

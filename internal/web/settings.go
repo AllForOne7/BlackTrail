@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/AllForOne7/BlackTrail/internal/auth"
+	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -14,20 +15,68 @@ import (
 const passwordPath = "/me/password"
 
 func (s *server) settingsForm(w http.ResponseWriter, r *http.Request) {
+	s.showSettings(w, r, http.StatusOK, func(f *views.SettingsForm) {
+		switch r.URL.Query().Get("saved") {
+		case "1":
+			f.Banner, f.Kind = "settings.saved", "ok"
+		case "password":
+			f.Banner, f.Kind = "password.changed", "ok"
+		}
+	})
+}
+
+// showSettings renders the page with the stored profile; mod adjusts the form.
+func (s *server) showSettings(w http.ResponseWriter, r *http.Request, status int, mod func(*views.SettingsForm)) {
 	id := identity(r)
 	prof, err := s.Auth.Profile(r.Context(), id.ID)
 	if err != nil {
 		s.unavailable(w, r, "reading a profile", err)
 		return
 	}
-	f := views.SettingsForm{Lang: prof.Lang, Theme: prof.Theme, About: prof.About}
-	switch r.URL.Query().Get("saved") {
-	case "1":
-		f.Banner, f.Kind = "settings.saved", "ok"
-	case "password":
-		f.Banner, f.Kind = "password.changed", "ok"
+	f := views.SettingsForm{Lang: prof.Lang, Theme: prof.Theme, About: prof.About, CanDelete: s.People != nil, Errors: map[string]string{}}
+	if mod != nil {
+		mod(&f)
 	}
-	s.render(w, r, http.StatusOK, views.Settings(s.page(r), f))
+	s.render(w, r, status, views.Settings(s.page(r), f))
+}
+
+// accountDelete erases the account of the person who asks, for good, after the
+// password and the handle have been typed. The sessions go with the account.
+func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
+	if s.People == nil {
+		s.notFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	id := identity(r)
+	err := s.People.DeleteSelf(r.Context(), people.Actor{ID: id.ID, Handle: id.Handle, Role: id.Role}, r.PostFormValue("password"), r.PostFormValue("confirm"))
+	var limited *auth.RateLimitError
+	fail := func(status int, mod func(*views.SettingsForm)) { s.showSettings(w, r, status, mod) }
+	switch {
+	case err == nil:
+		s.clearSession(w)
+		w.Header().Set("Cache-Control", "no-store")
+		p := s.page(r)
+		p.User, p.Path = nil, "/"
+		s.render(w, r, http.StatusOK, views.Message(p, "settings.deleted.title", "settings.deleted.text"))
+	case errors.Is(err, people.ErrConfirm):
+		fail(http.StatusUnprocessableEntity, func(f *views.SettingsForm) { f.Errors["delete_confirm"] = "settings.delete.err.confirm" })
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		fail(http.StatusUnprocessableEntity, func(f *views.SettingsForm) { f.Errors["delete_password"] = "err.password.wrong" })
+	case errors.Is(err, people.ErrLastAdmin):
+		fail(http.StatusConflict, func(f *views.SettingsForm) { f.Banner, f.Kind = "settings.delete.err.lastadmin", "err" })
+	case errors.As(err, &limited):
+		secs := max(int((limited.RetryAfter+time.Second-1)/time.Second), 1)
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		fail(http.StatusTooManyRequests, func(f *views.SettingsForm) { f.Banner, f.Kind, f.Seconds = "banner.limit", "warn", secs })
+	case errors.Is(err, people.ErrNotFound):
+		s.notFound(w, r)
+	default:
+		s.unavailable(w, r, "deleting an account", err)
+	}
 }
 
 func (s *server) settingsSave(w http.ResponseWriter, r *http.Request) {

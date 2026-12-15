@@ -83,11 +83,11 @@ func TestEditorFilesAndImagesThroughTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	im, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "image/png", 10, key(200))
+	im, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "pic.png", "image/png", 10, key(200))
 	if err != nil || im.ID == 0 {
 		t.Fatalf("image: %+v %v", im, err)
 	}
-	if _, err := f.svc.AddArticleImage(ctx, f.olena, art.ID, "image/png", 10, key(201)); !errors.Is(err, editor.ErrNotFound) {
+	if _, err := f.svc.AddArticleImage(ctx, f.olena, art.ID, "pic.png", "image/png", 10, key(201)); !errors.Is(err, editor.ErrNotFound) {
 		t.Errorf("a picture for the article of somebody else: %v", err)
 	}
 	if _, err := f.svc.ArticleImage(ctx, f.olena, art.ID, im.ID); !errors.Is(err, editor.ErrNotFound) {
@@ -111,14 +111,14 @@ func TestEditorFilesAndImagesThroughTheDatabase(t *testing.T) {
 		t.Errorf("deleting an article with a picture: %v", err)
 	}
 	for i := 1; i < editor.MaxImages; i++ {
-		if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "image/gif", 5, key(300+i)); err != nil {
+		if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "pic.png", "image/gif", 5, key(300+i)); err != nil {
 			t.Fatalf("image %d: %v", i, err)
 		}
 	}
-	if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "image/gif", 5, key(399)); !errors.Is(err, editor.ErrLimit) {
+	if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "pic.png", "image/gif", 5, key(399)); !errors.Is(err, editor.ErrLimit) {
 		t.Errorf("the 31st picture: %v", err)
 	}
-	if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "image/png", 0, key(398)); !errors.Is(err, editor.ErrLimit) {
+	if _, err := f.svc.AddArticleImage(ctx, f.iryna, art.ID, "pic.png", "image/png", 0, key(398)); !errors.Is(err, editor.ErrLimit) {
 		t.Errorf("an empty picture: %v", err)
 	}
 	if k, err := f.svc.DeleteArticleImage(ctx, f.iryna, art.ID, im.ID); err != nil || k != key(200) {

@@ -1,0 +1,184 @@
+package views
+
+import "strconv"
+
+templ AdminAuditPage(p Page, v AdminAudit) {
+	@adminShell(p, p.T("ed.nav.audit"), "audit") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.audit") }</h1>
+				<p class="muted small">{ p.T("ed.audit.lead") }</p>
+			</div>
+		</div>
+		<form class="filters-bar" method="get" action="/admin/audit" role="search" aria-label={ p.T("ed.filters") }>
+			<div class="field">
+				<label class="sr" for="aa">{ p.T("ed.audit.actor") }</label>
+				<input class="input" id="aa" type="search" name="actor" value={ v.Actor } placeholder={ p.T("ed.audit.actor") } maxlength="32" autocomplete="off"/>
+			</div>
+			<div class="field">
+				<label class="sr" for="ac">{ p.T("ed.audit.action") }</label>
+				<select class="input" id="ac" name="action">
+					@option("", p.T("ed.audit.allactions"), v.Action)
+					for _, a := range v.Actions {
+						@option(a.Value, a.Label, v.Action)
+					}
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="at">{ p.T("ed.audit.object") }</label>
+				<select class="input" id="at" name="target">
+					@option("", p.T("ed.audit.allobjects"), v.Target)
+					@option("task", p.T("ed.audit.t.task"), v.Target)
+					@option("topic", p.T("ed.audit.t.topic"), v.Target)
+					@option("article", p.T("ed.audit.t.article"), v.Target)
+					@option("user", p.T("ed.audit.t.user"), v.Target)
+					@option("storage", p.T("ed.audit.t.storage"), v.Target)
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="ai">{ p.T("ed.audit.number") }</label>
+				<input class="input num-in" id="ai" type="text" inputmode="numeric" name="tid" value={ v.TargetID } placeholder="#" maxlength="12" autocomplete="off"/>
+			</div>
+			<div class="field">
+				<label for="af">{ p.T("ed.audit.from") }</label>
+				<input class="input" id="af" type="date" name="from" value={ v.From }/>
+			</div>
+			<div class="field">
+				<label for="ato">{ p.T("ed.audit.to") }</label>
+				<input class="input" id="ato" type="date" name="to" value={ v.To }/>
+			</div>
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/audit">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if len(v.Rows) == 0 {
+			<div class="empty">
+				@icon("eye")
+				<h2>{ p.T("ed.audit.none.title") }</h2>
+				if v.Filtered {
+					<p>{ p.T("ed.audit.none.filtered") }</p>
+					<a class="btn" href="/admin/audit">{ p.T("ed.filter.reset") }</a>
+				} else {
+					<p>{ p.T("ed.audit.none.text") }</p>
+				}
+			</div>
+		} else {
+			<div class="card card-flush">
+				<table class="table cards">
+					<caption class="sr">{ p.T("ed.nav.audit") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("ed.audit.when") }</th>
+							<th scope="col">{ p.T("ed.audit.actor") }</th>
+							<th scope="col">{ p.T("ed.audit.action") }</th>
+							<th scope="col">{ p.T("ed.audit.object") }</th>
+							<th scope="col">{ p.T("ed.audit.result") }</th>
+							<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, e := range v.Rows {
+							<tr>
+								<td class="small lead-cell">{ e.At }</td>
+								<td data-l={ p.T("ed.audit.actor") }>
+									if e.ActorURL != "" {
+										<a href={ templ.SafeURL(e.ActorURL) }>{ e.Actor }</a>
+									} else {
+										<span class="muted">{ e.Actor }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.audit.action") }>
+									{ e.Label }
+									if e.Summary != "" {
+										<br/>
+										<span class="xs muted">{ e.Summary }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.audit.object") }>
+									if e.TargetURL != "" {
+										<a href={ templ.SafeURL(e.TargetURL) }>{ e.Target }</a>
+									} else {
+										{ e.Target }
+									}
+								</td>
+								<td data-l={ p.T("ed.audit.result") }>
+									<span class="chip chip-ok">
+										@icon("check")
+										{ p.T("ed.audit.done") }
+									</span>
+								</td>
+								<td data-l={ p.T("ed.col.actions") }>
+									<a class="btn btn-sm" href={ templ.SafeURL("/admin/audit/" + strconv.FormatInt(e.ID, 10)) }>{ p.T("ed.audit.details") }</a>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.total", len(v.Rows), v.Total) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+		}
+		<p class="help">{ p.T("ed.audit.note") }</p>
+	}
+}
+
+templ AdminAuditEventPage(p Page, v AdminAuditEvent) {
+	@adminShell(p, p.T("ed.audit.entry"), "audit") {
+		<p class="crumbs"><a href="/admin/audit">← { p.T("ed.nav.audit") }</a></p>
+		<div class="page-head"><h1>{ p.T("ed.audit.entry") } #{ strconv.FormatInt(v.Row.ID, 10) }</h1></div>
+		<section class="card stack-sm">
+			<dl class="meta">
+				<dt>{ p.T("ed.audit.when") }</dt>
+				<dd>{ v.Time }</dd>
+				<dt>{ p.T("ed.audit.actor") }</dt>
+				<dd>
+					if v.Row.ActorURL != "" {
+						<a href={ templ.SafeURL(v.Row.ActorURL) }>{ v.Row.Actor }</a>
+					} else {
+						{ v.Row.Actor }
+						if v.ActorGone {
+							<span class="xs muted"> · { p.T("ed.audit.actor.gone") }</span>
+						}
+					}
+				</dd>
+				<dt>{ p.T("ed.audit.action") }</dt>
+				<dd>{ v.Row.Label } <code class="xs">{ v.Row.Action }</code></dd>
+				<dt>{ p.T("ed.audit.object") }</dt>
+				<dd>
+					if v.Row.TargetURL != "" {
+						<a href={ templ.SafeURL(v.Row.TargetURL) }>{ v.Row.Target }</a>
+					} else {
+						{ v.Row.Target }
+					}
+				</dd>
+				<dt>{ p.T("ed.audit.result") }</dt>
+				<dd>{ p.T("ed.audit.done") }</dd>
+			</dl>
+		</section>
+		<section class="card stack-sm">
+			<h2 class="label">{ p.T("ed.audit.meta") }</h2>
+			if len(v.Details) == 0 {
+				<p class="muted small">{ p.T("ed.audit.meta.none") }</p>
+			} else {
+				<dl class="meta">
+					for _, d := range v.Details {
+						<dt class="mono">{ d.Key }</dt>
+						<dd>{ d.Value }</dd>
+					}
+				</dl>
+			}
+			<p class="help">{ p.T("ed.audit.meta.note") }</p>
+		</section>
+	}
+}

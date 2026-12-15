@@ -3,8 +3,11 @@ package people
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/AllForOne7/BlackTrail/internal/auth"
 )
 
 type fakeStore struct {
@@ -57,7 +60,22 @@ func (f *fakeStore) EndSessions(_ context.Context, id int64, _ Actor) (int, erro
 	return 2, f.err
 }
 
-type fakeCreds struct{}
+func (f *fakeStore) Delete(_ context.Context, id int64, a Actor, self bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("delete %d self=%v by=%d", id, self, a.ID))
+	if f.err == nil {
+		delete(f.accounts, id)
+	}
+	return f.err
+}
+
+type fakeCreds struct{ wrong bool }
+
+func (c fakeCreds) Verify(context.Context, int64, string) error {
+	if c.wrong {
+		return auth.ErrInvalidCredentials
+	}
+	return nil
+}
 
 func (fakeCreds) NewTemporary(context.Context) (string, string, error) {
 	return "temp-pass-plain", "$argon2id$hashed", nil
@@ -225,5 +243,68 @@ func TestNeedsTyping(t *testing.T) {
 		if NeedsTyping(c.from, c.to) != c.want {
 			t.Errorf("%s>%s", c.from, c.to)
 		}
+	}
+}
+
+func TestDeletingAnAccountNeedsTheHandleAndAnAdministrator(t *testing.T) {
+	f := newFake()
+	s := service(f)
+	for _, a := range []Actor{author, {ID: 6, Handle: "stu", Role: Student}, {}} {
+		if err := s.Delete(ctx, a, 2, "Olena"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%q: %v", a.Role, err)
+		}
+	}
+	if err := s.Delete(ctx, boss, 1, "boss"); !errors.Is(err, ErrSelf) {
+		t.Errorf("self: %v", err)
+	}
+	for _, typed := range []string{"", "olen", "someone", "Olena x"} {
+		if err := s.Delete(ctx, boss, 2, typed); !errors.Is(err, ErrConfirm) {
+			t.Errorf("typed %q: %v", typed, err)
+		}
+	}
+	if err := s.Delete(ctx, boss, 99, "x"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing: %v", err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("the store was touched: %v", f.calls)
+	}
+	if err := s.Delete(ctx, boss, 2, "  olena "); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 1 || f.calls[0] != "delete 2 self=false by=1" {
+		t.Errorf("calls: %v", f.calls)
+	}
+	// The last administrator is protected by the store; the error passes through.
+	f.err = ErrLastAdmin
+	if err := s.Delete(ctx, boss, 3, "iryna"); !errors.Is(err, ErrLastAdmin) {
+		t.Errorf("last admin: %v", err)
+	}
+}
+
+func TestAPersonDeletesTheirOwnAccountWithPasswordAndHandle(t *testing.T) {
+	f := newFake()
+	s := service(f)
+	olena := Actor{ID: 2, Handle: "Olena", Role: Student}
+	// Any role may ask, but only for themselves: the account is the one of the actor.
+	if err := s.DeleteSelf(ctx, Actor{}, "pw", "Olena"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("nobody: %v", err)
+	}
+	if err := s.DeleteSelf(ctx, olena, "pw", "wrong"); !errors.Is(err, ErrConfirm) {
+		t.Errorf("handle: %v", err)
+	}
+	wrong := NewService(Options{Store: f, Creds: fakeCreds{wrong: true}})
+	if err := wrong.DeleteSelf(ctx, olena, "bad", "olena"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Errorf("password: %v", err)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("a refused request reached the store: %v", f.calls)
+	}
+	// The role used for the audit comes from the store, not from the request.
+	forged := Actor{ID: 2, Handle: "x", Role: Admin}
+	if err := s.DeleteSelf(ctx, forged, "pw", "OLENA"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 1 || f.calls[0] != "delete 2 self=true by=2" {
+		t.Errorf("calls: %v", f.calls)
 	}
 }

@@ -1,0 +1,184 @@
+package views
+
+import "strconv"
+
+templ attemptsSort(p Page, v AdminAttempts, key, label string) {
+	<th scope="col" aria-sort={ sortState(v.Sort, key) }>
+		if v.Sort == key {
+			<a class="sort on" href={ templ.SafeURL(v.SortLinks[key]) }>{ label } ↓</a>
+		} else {
+			<a class="sort" href={ templ.SafeURL(v.SortLinks[key]) }>{ label }</a>
+		}
+	</th>
+}
+
+func sortState(current, key string) string {
+	if current == key {
+		return "descending"
+	}
+	return "none"
+}
+
+templ AdminAttemptsPage(p Page, v AdminAttempts) {
+	@adminShell(p, p.T("ed.nav.attempts"), "attempts") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.attempts") }</h1>
+				<p class="muted small">
+					if v.Admin {
+						{ p.T("ed.att.lead.admin") }
+					} else {
+						{ p.T("ed.att.lead.author") }
+					}
+				</p>
+			</div>
+		</div>
+		<form class="filters-bar" method="get" action="/admin/attempts" role="search" aria-label={ p.T("ed.filters") }>
+			<div class="field">
+				<label for="af">{ p.T("ed.audit.from") }</label>
+				<input class="input" id="af" type="date" name="from" value={ v.From }/>
+			</div>
+			<div class="field">
+				<label for="at">{ p.T("ed.audit.to") }</label>
+				<input class="input" id="at" type="date" name="to" value={ v.To }/>
+			</div>
+			<div class="field">
+				<label class="sr" for="ak">{ p.T("ed.att.task") }</label>
+				<select class="input" id="ak" name="task">
+					@option("", p.T("ed.att.alltasks"), v.Task)
+					for _, t := range v.TaskChoices {
+						@option(t.Value, t.Label, v.Task)
+					}
+				</select>
+			</div>
+			if v.Admin {
+				<div class="field">
+					<label class="sr" for="au">{ p.T("ed.att.user") }</label>
+					<input class="input" id="au" type="search" name="user" value={ v.User } placeholder={ p.T("ed.att.user") } maxlength="32" autocomplete="off"/>
+				</div>
+			}
+			<input type="hidden" name="sort" value={ v.Sort }/>
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/attempts">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if v.UserMissing {
+			<p class="banner warn" role="status">{ p.T("ed.att.user.none") }</p>
+		}
+		<div class="kpis">
+			<div class="kpi card">
+				<span>{ p.T("ed.att.attempts") }</span>
+				<strong>{ strconv.Itoa(v.Attempts) }</strong>
+				<span class="xs">{ p.T("ed.att.attempts.hint") }</span>
+			</div>
+			<div class="kpi card">
+				<span>{ p.T("ed.att.people") }</span>
+				<strong>{ strconv.Itoa(v.People) }</strong>
+				<span class="xs">{ p.T("ed.att.people.hint") }</span>
+			</div>
+			<div class="kpi card">
+				<span>{ p.T("ed.att.tasks") }</span>
+				<strong>{ strconv.Itoa(v.Tasks) }</strong>
+				<span class="xs">{ p.T("ed.att.tasks.hint") }</span>
+			</div>
+		</div>
+		if v.Attempts == 0 {
+			<div class="empty">
+				@icon("task")
+				<h2>{ p.T("ed.att.none.title") }</h2>
+				<p>{ p.T("ed.att.none.text") }</p>
+				if v.Filtered {
+					<a class="btn" href="/admin/attempts">{ p.T("ed.filter.reset") }</a>
+				}
+			</div>
+		} else {
+			<section class="card stack-sm">
+				<h2 class="label">{ p.T("ed.att.days") }</h2>
+				<svg class="bars" viewBox={ "0 0 " + strconv.Itoa(max(v.BarsWidth, 10)) + " 100" } preserveAspectRatio="none" role="img" aria-label={ p.Tf("ed.att.days.alt", v.MostPerDay) }>
+					for _, b := range v.Bars {
+						<rect class="bar" x={ strconv.Itoa(b.X + 1) } y={ strconv.Itoa(100 - b.Height) } width="8" height={ strconv.Itoa(b.Height) }>
+							<title>{ b.Day }: { p.Tf("ed.att.day.tip", b.Attempts, b.People) }</title>
+						</rect>
+					}
+				</svg>
+				<p class="xs muted row between"><span>{ v.From }</span><span>{ p.Tf("ed.att.peak", v.MostPerDay) }</span><span>{ v.To }</span></p>
+			</section>
+			<section class="card card-flush">
+				<div class="card-head pad">
+					<h2>{ p.T("ed.att.questions") }</h2>
+					<span class="small muted">{ p.Tf("ed.att.questions.count", v.Total) }</span>
+				</div>
+				<table class="table cards">
+					<caption class="sr">{ p.T("ed.att.questions") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("ed.att.question") }</th>
+							<th scope="col">{ p.T("ed.att.task") }</th>
+							@attemptsSort(p, v, "attempts", p.T("ed.att.attempts"))
+							@attemptsSort(p, v, "users", p.T("ed.att.people"))
+							<th scope="col">{ p.T("ed.att.per") }</th>
+							@attemptsSort(p, v, "solves", p.T("ed.att.solves"))
+							@attemptsSort(p, v, "last", p.T("ed.att.last"))
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range v.Rows {
+							<tr>
+								<td class="lead-cell">
+									<strong>№{ strconv.Itoa(r.Number) }</strong>
+									if r.Prompt != "" {
+										<br/>
+										<span class="xs muted">{ r.Prompt }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.att.task") }><a href={ templ.SafeURL(r.TaskURL) }>{ r.Task }</a></td>
+								<td data-l={ p.T("ed.att.attempts") }>{ strconv.Itoa(r.Attempts) }</td>
+								<td data-l={ p.T("ed.att.people") }>{ strconv.Itoa(r.Users) }</td>
+								<td data-l={ p.T("ed.att.per") }>{ r.Per }</td>
+								<td data-l={ p.T("ed.att.solves") }>{ strconv.Itoa(r.Solves) }</td>
+								<td data-l={ p.T("ed.att.last") } class="small">{ r.Last }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</section>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+			if v.Admin && len(v.TopUsers) > 0 {
+				<section class="card card-flush">
+					<div class="card-head pad"><h2>{ p.T("ed.att.top") }</h2></div>
+					<table class="table cards">
+						<caption class="sr">{ p.T("ed.att.top") }</caption>
+						<thead>
+							<tr>
+								<th scope="col">{ p.T("ed.att.user") }</th>
+								<th scope="col">{ p.T("ed.att.attempts") }</th>
+								<th scope="col">{ p.T("ed.att.questions.n") }</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, u := range v.TopUsers {
+								<tr>
+									<td class="lead-cell"><a href={ templ.SafeURL(u.URL) }>{ u.Handle }</a></td>
+									<td data-l={ p.T("ed.att.attempts") }>{ strconv.Itoa(u.Attempts) }</td>
+									<td data-l={ p.T("ed.att.questions.n") }>{ strconv.Itoa(u.Questions) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</section>
+			}
+		}
+		<p class="help">{ p.Tf("ed.att.note", v.Retention) }</p>
+	}
+}

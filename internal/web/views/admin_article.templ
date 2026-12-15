@@ -311,6 +311,15 @@ templ AdminArticleFormPage(p Page, f ArticleForm) {
 				</section>
 				if f.ID != 0 {
 					<section class="card stack-sm">
+						<a class="btn btn-block" href={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(f.ID, 10) + "/preview") }>
+							@icon("eye")
+							{ p.T("ed.asstudent") }
+						</a>
+						<p class="help">{ p.T("ed.asstudent.save") }</p>
+					</section>
+				}
+				if f.ID != 0 {
+					<section class="card stack-sm">
 						<h2 class="label">{ p.T("ed.sec.about") }</h2>
 						<dl class="meta">
 							<dt>{ p.T("ed.col.author") }</dt>

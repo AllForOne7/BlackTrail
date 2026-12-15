@@ -1,0 +1,161 @@
+package views
+
+import "strconv"
+
+templ librarySort(v AdminLibrary, key, label string) {
+	if v.Sort == key {
+		<a class="sort on" href={ templ.SafeURL(v.SortLinks[key]) }>{ label } ↓</a>
+	} else {
+		<a class="sort" href={ templ.SafeURL(v.SortLinks[key]) }>{ label }</a>
+	}
+}
+
+templ AdminLibraryPage(p Page, v AdminLibrary) {
+	@adminShell(p, p.T("ed.nav.library"), "library") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.library") }</h1>
+				<p class="muted small">{ p.T("ed.lib.lead") }</p>
+			</div>
+		</div>
+		@flash(p, v.Flash)
+		@formBanner(p, v.Banner, "err")
+		<p class="row"><a class="btn btn-sm" href="/admin/files/storage">{ p.T("ed.storage.title") }</a></p>
+		<div class="kpis">
+			<div class="kpi card">
+				<span>{ p.T("ed.lib.files") }</span>
+				<strong>{ strconv.Itoa(v.Files) }</strong>
+				<span class="xs">{ v.FileSize }</span>
+			</div>
+			<div class="kpi card">
+				<span>{ p.T("ed.lib.images") }</span>
+				<strong>{ strconv.Itoa(v.Images) }</strong>
+				<span class="xs">{ v.ImageSize }</span>
+			</div>
+		</div>
+		<form class="filters-bar" method="get" action="/admin/files" role="search" aria-label={ p.T("ed.filters") }>
+			<div class="field">
+				<label class="sr" for="lq">{ p.T("ed.search") }</label>
+				<input class="input" id="lq" type="search" name="q" value={ v.Query } placeholder={ p.T("ed.lib.search.ph") } maxlength="100" autocomplete="off"/>
+			</div>
+			<div class="field">
+				<label class="sr" for="lt">{ p.T("ed.lib.type") }</label>
+				<select class="input" id="lt" name="type">
+					@option("", p.T("ed.lib.type.all"), v.Type)
+					@option("file", p.T("ed.lib.type.file"), v.Type)
+					@option("image", p.T("ed.lib.type.image"), v.Type)
+					@option("png", "PNG", v.Type)
+					@option("jpeg", "JPEG", v.Type)
+					@option("gif", "GIF", v.Type)
+					@option("webp", "WebP", v.Type)
+				</select>
+			</div>
+			<input type="hidden" name="sort" value={ v.Sort }/>
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/files">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if len(v.Rows) == 0 {
+			<div class="empty">
+				@icon("folder")
+				<h2>{ p.T("ed.lib.none.title") }</h2>
+				if v.Filtered {
+					<p>{ p.T("ed.audit.none.filtered") }</p>
+					<a class="btn" href="/admin/files">{ p.T("ed.filter.reset") }</a>
+				} else {
+					<p>{ p.T("ed.lib.none.text") }</p>
+				}
+			</div>
+		} else {
+			<div class="card card-flush">
+				<table class="table cards">
+					<caption class="sr">{ p.T("ed.nav.library") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">@librarySort(v, "name", p.T("ed.lib.name"))</th>
+							<th scope="col">{ p.T("ed.lib.type") }</th>
+							<th scope="col">@librarySort(v, "size", p.T("ed.lib.size"))</th>
+							<th scope="col">@librarySort(v, "new", p.T("ed.lib.date"))</th>
+							<th scope="col">{ p.T("ed.lib.uploader") }</th>
+							<th scope="col">{ p.T("ed.lib.linked") }</th>
+							<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range v.Rows {
+							<tr>
+								<td class="lead-cell">
+									<span class="row">
+										if r.Thumb {
+											<a href={ templ.SafeURL(r.ViewURL) } target="_blank" rel="noopener"><img class="thumb" src={ r.ViewURL } alt="" loading="lazy" width="48" height="48"/></a>
+										}
+										if r.Thumb {
+											<a href={ templ.SafeURL(r.ViewURL) } target="_blank" rel="noopener">{ r.Name }</a>
+										} else {
+											<a href={ templ.SafeURL(r.ViewURL) }>{ r.Name }</a>
+										}
+									</span>
+								</td>
+								<td data-l={ p.T("ed.lib.type") }>
+									if r.Kind == "image" {
+										<span class="chip">{ p.T("ed.lib.type.image") } · { r.Format }</span>
+									} else {
+										<span class="chip">{ p.T("ed.lib.type.file") }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.lib.size") }>{ r.Size }</td>
+								<td data-l={ p.T("ed.lib.date") } class="small">{ r.Date }</td>
+								<td data-l={ p.T("ed.lib.uploader") }>
+									if r.UploaderURL != "" {
+										<a href={ templ.SafeURL(r.UploaderURL) }>{ r.Uploader }</a>
+									} else {
+										<span class="muted">{ p.T("ed.lib.unknown") }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.lib.linked") }>
+									<a href={ templ.SafeURL(r.ParentURL) }>{ r.Parent }</a>
+									<br/>
+									<span class="xs muted">
+										if r.Kind == "image" {
+											{ p.T("ed.lib.of.article") }
+										} else {
+											{ p.T("ed.lib.of.task") }
+										}
+										· { p.T("ed.status." + r.Status) }
+									</span>
+								</td>
+								<td data-l={ p.T("ed.col.actions") }>
+									if r.Lock != "" {
+										<span class="xs muted">{ p.T("ed.lib.lock." + r.Lock) }</span>
+									} else {
+										<details class="confirm">
+											<summary class="btn btn-sm btn-danger">{ p.T("ed.delete") }…</summary>
+											<form class="stack-sm" method="post" action={ templ.SafeURL("/admin/files/" + r.Kind + "/" + strconv.FormatInt(r.ID, 10) + "/delete") }>
+												<p class="small">{ p.T("ed.lib.delete.text") }</p>
+												<button class="btn btn-danger btn-block" type="submit">{ p.T("ed.delete.confirm") }</button>
+											</form>
+										</details>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.total", len(v.Rows), v.Total) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+		}
+		<p class="help">{ p.T("ed.lib.note") }</p>
+	}
+}

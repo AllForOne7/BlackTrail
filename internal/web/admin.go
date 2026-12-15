@@ -34,7 +34,7 @@ type Editing interface {
 	SaveArticle(ctx context.Context, a editor.Actor, art editor.Article, expected time.Time, action string) (editor.Article, error)
 	AddTaskFile(ctx context.Context, a editor.Actor, taskID int64, name string, size int64, key string) (editor.File, error)
 	DeleteTaskFile(ctx context.Context, a editor.Actor, taskID, fileID int64) (string, error)
-	AddArticleImage(ctx context.Context, a editor.Actor, articleID int64, contentType string, size int64, key string) (editor.Image, error)
+	AddArticleImage(ctx context.Context, a editor.Actor, articleID int64, name, contentType string, size int64, key string) (editor.Image, error)
 	DeleteArticleImage(ctx context.Context, a editor.Actor, articleID, imageID int64) (string, error)
 	ArticleImage(ctx context.Context, a editor.Actor, articleID, imageID int64) (editor.Image, error)
 }
@@ -520,12 +520,26 @@ func (s *server) saveTask(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	t, ok := parseTask(r, id)
 	action := r.PostFormValue("action")
-	if _, known := doneAfter[action]; !ok || !known {
+	if _, known := doneAfter[action]; !ok || !known && action != actionPreview {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 	a := actorOf(r)
 	rawVersion := r.PostFormValue("version")
+	if action == actionPreview {
+		// Nothing is written: the text is rendered the way a student gets it and the form comes back as it was typed.
+		t, found := s.withStoredTask(r.Context(), a, t, id, rawVersion)
+		if !found {
+			s.notFound(w, r)
+			return
+		}
+		path := "/admin/tasks/new"
+		if id != 0 {
+			path = "/admin/tasks/" + strconv.FormatInt(id, 10)
+		}
+		s.showTaskForm(w, r, http.StatusOK, t, func(f *views.TaskForm) { s.previewTask(f, t) }, path)
+		return
+	}
 	saved, err := s.Editor.SaveTask(r.Context(), a, t, parseVersion(rawVersion), action)
 	path := "/admin/tasks/new"
 	if id != 0 {
@@ -538,24 +552,7 @@ func (s *server) saveTask(w http.ResponseWriter, r *http.Request, id int64) {
 	case err == nil:
 		http.Redirect(w, r, "/admin/tasks/"+strconv.FormatInt(saved.ID, 10)+"?done="+doneAfter[action], http.StatusSeeOther)
 	case errors.As(err, &ve):
-		// What the person typed is shown again, except the answers: they are not sent back.
-		has := map[int64]bool{}
-		t.Status, t.AuthorID = editor.Draft, a.ID
-		if id != 0 {
-			if old, err := s.Editor.Task(r.Context(), a, id); err == nil {
-				for _, q := range old.Questions {
-					has[q.ID] = q.HasAnswer
-				}
-				t.Status, t.AuthorID, t.Solvers, t.CreatedAt, t.UpdatedAt, t.AuthorHandle, t.Files = old.Status, old.AuthorID, old.Solvers, old.CreatedAt, parseVersion(rawVersion), old.AuthorHandle, old.Files
-				if old.Status != editor.Draft {
-					t.Slug = old.Slug
-				}
-			}
-		}
-		for i := range t.Questions {
-			t.Questions[i].NewAnswer = ""
-			t.Questions[i].HasAnswer = t.Questions[i].ID != 0 && has[t.Questions[i].ID]
-		}
+		t, _ = s.withStoredTask(r.Context(), a, t, id, rawVersion)
 		s.showTaskForm(w, r, http.StatusUnprocessableEntity, t, func(f *views.TaskForm) {
 			f.Errors, f.Banner, f.Kind = ve.Fields, "ed.banner.fix", "err"
 		}, path)
@@ -573,4 +570,38 @@ func (s *server) saveTask(w http.ResponseWriter, r *http.Request, id int64) {
 	default:
 		s.adminFail(w, r, "saving a task", err)
 	}
+}
+
+// withStoredTask completes the posted task with what the person did not type:
+// the state, the author, the files and the stored answers' marks. What the
+// person typed is shown again, except the new answers: they are not sent back.
+// found is false when the task is not the person's or does not exist.
+func (s *server) withStoredTask(ctx context.Context, a editor.Actor, t editor.Task, id int64, rawVersion string) (editor.Task, bool) {
+	has := map[int64]bool{}
+	t.Status, t.AuthorID = editor.Draft, a.ID
+	if id != 0 {
+		old, err := s.Editor.Task(ctx, a, id)
+		if err != nil {
+			return t, false
+		}
+		for _, q := range old.Questions {
+			has[q.ID] = q.HasAnswer
+		}
+		t.Status, t.AuthorID, t.Solvers, t.CreatedAt, t.UpdatedAt, t.AuthorHandle, t.Files = old.Status, old.AuthorID, old.Solvers, old.CreatedAt, parseVersion(rawVersion), old.AuthorHandle, old.Files
+		if old.Status != editor.Draft {
+			t.Slug = old.Slug
+		}
+	}
+	for i := range t.Questions {
+		t.Questions[i].NewAnswer = ""
+		t.Questions[i].HasAnswer = t.Questions[i].ID != 0 && has[t.Questions[i].ID]
+	}
+	return t, true
+}
+
+// previewTask renders the condition and the steps of a task in both languages.
+func (s *server) previewTask(f *views.TaskForm, t editor.Task) {
+	f.Preview = true
+	f.PreviewBodyUK, f.PreviewBodyEN = renderMarkdown(t.Body.UK), renderMarkdown(t.Body.EN)
+	f.PreviewStepsUK, f.PreviewStepsEN = renderMarkdown(t.Steps.UK), renderMarkdown(t.Steps.EN)
 }

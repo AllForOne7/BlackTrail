@@ -346,6 +346,35 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, token, curre
 	return nil
 }
 
+// Verify checks the password of an account for a serious step such as deleting
+// it. Wrong guesses are counted against the account like in ChangePassword.
+func (s *Service) Verify(ctx context.Context, userID int64, password string) error {
+	key := strconv.FormatInt(userID, 10)
+	if blocked, retry := s.passwordFails.Blocked(key); blocked {
+		return &RateLimitError{RetryAfter: retry}
+	}
+	acc, err := s.store.AccountByID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(password) > MaxPasswordLen {
+		s.passwordFails.Spend(key)
+		return ErrInvalidCredentials
+	}
+	match, _, err := s.hasher.Verify(ctx, password, acc.PasswordHash)
+	if err != nil {
+		return err
+	}
+	if !match || !acc.Active {
+		s.passwordFails.Spend(key)
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
 // RevokeAll ends every session of an account. Switching an account off and
 // changing its role call it.
 func (s *Service) RevokeAll(ctx context.Context, userID int64) error {

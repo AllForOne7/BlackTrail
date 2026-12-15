@@ -182,9 +182,9 @@ func (s *server) adminImageAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.uploadDeadlines(w)
-	key, kind, size, err := s.receiveImage(r)
+	key, name, kind, size, err := s.receiveImage(r)
 	if err == nil {
-		_, err = s.Editor.AddArticleImage(r.Context(), a, id, kind, size, key)
+		_, err = s.Editor.AddArticleImage(r.Context(), a, id, name, kind, size, key)
 		if err != nil {
 			s.discard(key)
 		}
@@ -260,16 +260,17 @@ func (s *server) receive(r *http.Request) (key, name string, size int64, err err
 }
 
 // receiveImage stores a picture, if the bytes really are one of an allowed type.
-func (s *server) receiveImage(r *http.Request) (key, kind string, size int64, err error) {
+func (s *server) receiveImage(r *http.Request) (key, name, kind string, size int64, err error) {
 	part, err := filePart(r)
 	if err != nil {
-		return "", "", 0, err
+		return "", "", "", 0, err
 	}
+	name = part.FileName()
 	key, size, kind, err = s.Files.SaveImage(part, editor.MaxFileBytes)
 	if err != nil {
-		return "", "", 0, err
+		return "", "", "", 0, err
 	}
-	return key, kind, size, nil
+	return key, name, kind, size, nil
 }
 
 // discard removes bytes that no record points to.

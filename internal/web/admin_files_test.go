@@ -39,7 +39,7 @@ func (f *fakeEditing) DeleteTaskFile(_ context.Context, _ editor.Actor, taskID, 
 	return f.task.Files[0].Key, nil
 }
 
-func (f *fakeEditing) AddArticleImage(_ context.Context, _ editor.Actor, articleID int64, contentType string, size int64, key string) (editor.Image, error) {
+func (f *fakeEditing) AddArticleImage(_ context.Context, _ editor.Actor, articleID int64, name, contentType string, size int64, key string) (editor.Image, error) {
 	if f.article.ID != articleID {
 		return editor.Image{}, editor.ErrNotFound
 	}

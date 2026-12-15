@@ -193,12 +193,29 @@ templ AdminTaskFormPage(p Page, f TaskForm) {
 						@pairInput(p, p.T("ed.summary"), "summary", f.SummaryUK, f.SummaryEN, f.Errors, 200, p.T("ed.summary.help"))
 						@pairText(p, p.T("ed.body"), "body", f.BodyUK, f.BodyEN, 10, f.Errors, p.T("ed.md.help"))
 						@pairText(p, p.T("ed.steps"), "steps", f.StepsUK, f.StepsEN, 5, f.Errors, "")
+						<div class="row">
+							<button class="btn" type="submit" name="action" value="preview">
+								@icon("eye")
+								{ p.T("ed.preview.btn") }
+							</button>
+							<span class="help">{ p.T("ed.preview.task.help") }</span>
+						</div>
 						<div class="field">
 							<label for="connection">{ p.T("ed.connection") }</label>
 							<input class="input mono" id="connection" name="connection" value={ f.Connection } maxlength="500" autocomplete="off" spellcheck="false"/>
 							<p class="help">{ p.T("ed.connection.help") }</p>
 						</div>
 					</section>
+					if f.Preview {
+						<section class="card stack" id="preview" tabindex="-1">
+							<h2 class="label">{ p.T("ed.preview") }</h2>
+							<p class="alert alert-warn" role="status">@icon("eye")<span>{ p.T("ed.preview.task.note") }</span></p>
+							<div class="split">
+								@taskPreviewPane(p, "UK", "uk", f.PreviewBodyUK, f.PreviewStepsUK)
+								@taskPreviewPane(p, "EN", "en", f.PreviewBodyEN, f.PreviewStepsEN)
+							</div>
+						</section>
+					}
 					<section class="card stack">
 						<div class="card-head">
 							<h2 class="label">{ p.T("ed.sec.questions") }</h2>
@@ -257,6 +274,15 @@ templ AdminTaskFormPage(p Page, f TaskForm) {
 						}
 					</div>
 				</section>
+				if f.ID != 0 {
+					<section class="card stack-sm">
+						<a class="btn btn-block" href={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(f.ID, 10) + "/preview") }>
+							@icon("eye")
+							{ p.T("ed.asstudent") }
+						</a>
+						<p class="help">{ p.T("ed.asstudent.save") }</p>
+					</section>
+				}
 				if f.ID != 0 {
 					<section class="card stack-sm">
 						<h2 class="label">{ p.T("ed.sec.about") }</h2>
@@ -507,5 +533,23 @@ templ hintBlock(p Page, h HintRow, errs map[string]string) {
 			</div>
 		</div>
 		@fieldError(p, HField(h.N, "text")+"-e", errs, HField(h.N, "text"))
+	</div>
+}
+
+// taskPreviewPane shows the condition and the steps in one language as a student gets them.
+templ taskPreviewPane(p Page, label, lang, body, steps string) {
+	<div class="stack-sm">
+		<h3 class="small muted">{ label }</h3>
+		if body == "" && steps == "" {
+			<p class="muted small">{ p.T("ed.preview.empty") }</p>
+		} else {
+			<article class="prose" lang={ lang }>
+				@templ.Raw(body)
+				if steps != "" {
+					<h2>{ p.T("task.steps") }</h2>
+					@templ.Raw(steps)
+				}
+			</article>
+		}
 	</div>
 }

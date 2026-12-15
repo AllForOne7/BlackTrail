@@ -94,10 +94,15 @@ func (s *server) download(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
 		return
 	}
-	f, info, err := s.Files.Open(meta.Key)
+	s.sendTaskFile(w, r, meta.ID, meta.Key, meta.Name)
+}
+
+// sendTaskFile sends one stored file as an attachment; id is only for the log.
+func (s *server) sendTaskFile(w http.ResponseWriter, r *http.Request, id int64, key, name string) {
+	f, info, err := s.Files.Open(key)
 	if errors.Is(err, files.ErrNotFound) {
 		// The database knows the file, the disk does not: that is our fault, not the visitor's.
-		s.Log.Error("a file is missing on disk", "file", meta.ID, "request", requestID(r))
+		s.Log.Error("a file is missing on disk", "file", id, "request", requestID(r))
 		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
 		return
 	}
@@ -111,7 +116,7 @@ func (s *server) download(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWindow))
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": meta.Name}))
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cache-Control", "private, no-store")
 	http.ServeContent(w, r, "", info.ModTime(), io.ReadSeeker(f))

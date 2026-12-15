@@ -1,0 +1,115 @@
+package views
+
+import "strconv"
+
+templ AdminStoragePage(p Page, v AdminStorage) {
+	@adminShell(p, p.T("ed.storage.title"), "library") {
+		<p class="crumbs"><a href="/admin/files">← { p.T("ed.nav.library") }</a></p>
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.storage.title") }</h1>
+				<p class="muted small">{ p.Tf("ed.storage.lead", v.MinAge) }</p>
+			</div>
+		</div>
+		<section class="card stack-sm">
+			<div class="row">
+				<form method="post" action="/admin/files/storage">
+					<input type="hidden" name="action" value="check"/>
+					<button class="btn btn-primary" type="submit" data-busy={ p.T("ed.storage.busy") }>{ p.T("ed.storage.check") }</button>
+				</form>
+				<form method="post" action="/admin/files/storage">
+					<input type="hidden" name="action" value="verify"/>
+					<button class="btn" type="submit" data-busy={ p.T("ed.storage.busy") }>{ p.T("ed.storage.verify") }</button>
+				</form>
+			</div>
+			<p class="help">{ p.T("ed.storage.check.help") }</p>
+			<details class="confirm">
+				<summary class="btn btn-sm btn-danger">{ p.T("ed.storage.clean") }…</summary>
+				<form class="stack-sm" method="post" action="/admin/files/storage">
+					<input type="hidden" name="action" value="clean"/>
+					<p class="small">{ p.Tf("ed.storage.clean.text", v.MinAge) }</p>
+					<button class="btn btn-danger btn-block" type="submit" data-busy={ p.T("ed.storage.busy") }>{ p.T("ed.storage.clean.confirm") }</button>
+				</form>
+			</details>
+		</section>
+		if v.Ran == "check" || v.Ran == "clean" {
+			<section class="card stack-sm" id="result" tabindex="-1">
+				<h2 class="label">{ p.T("ed.storage.result") }</h2>
+				if v.Busy {
+					<p class="alert alert-warn" role="status">{ p.T("ed.storage.busy.other") }</p>
+				} else {
+					if v.Refused {
+						<p class="alert alert-err" role="alert">{ p.T("ed.storage.refused") }</p>
+					}
+					<dl class="meta">
+						<dt>{ p.T("ed.storage.scanned") }</dt>
+						<dd>{ strconv.Itoa(v.Scanned) }</dd>
+						<dt>{ p.T("ed.storage.referenced") }</dt>
+						<dd>{ strconv.Itoa(v.Referenced) }</dd>
+						<dt>{ p.T("ed.storage.young") }</dt>
+						<dd>{ strconv.Itoa(v.Young) }</dd>
+						<dt>{ p.T("ed.storage.foreign") }</dt>
+						<dd>{ strconv.Itoa(v.Foreign) }</dd>
+						<dt>{ p.T("ed.storage.orphans") }</dt>
+						<dd>{ strconv.Itoa(v.Orphans) } · { v.OrphanSize }</dd>
+						if v.Ran == "clean" {
+							<dt>{ p.T("ed.storage.removed") }</dt>
+							<dd>{ strconv.Itoa(v.Removed) } · { v.RemovedSize }</dd>
+							<dt>{ p.T("ed.storage.failed") }</dt>
+							<dd>{ strconv.Itoa(v.Failed) }</dd>
+						}
+					</dl>
+					if v.Ran == "check" {
+						<p class="help">{ p.T("ed.storage.dry") }</p>
+					}
+					if len(v.Listed) > 0 {
+						<ul class="items small">
+							for _, f := range v.Listed {
+								<li>
+									<span class="grow mono xs">{ f.Name }</span>
+									if f.Temp {
+										<span class="chip">{ p.T("ed.storage.temp") }</span>
+									}
+									<span class="xs muted num">{ f.Size } · { f.Date }</span>
+								</li>
+							}
+						</ul>
+						if v.More > 0 {
+							<p class="help">{ p.Tf("ed.storage.more", v.More) }</p>
+						}
+					}
+				}
+			</section>
+		}
+		if v.Ran == "verify" {
+			<section class="card stack-sm" id="result" tabindex="-1">
+				<h2 class="label">{ p.T("ed.storage.result") }</h2>
+				<p>{ p.Tf("ed.storage.checked", v.Checked) }</p>
+				if v.Problems == 0 {
+					<p class="alert alert-ok" role="status">{ p.T("ed.storage.verify.ok") }</p>
+				} else {
+					<p class="alert alert-err" role="alert">{ p.Tf("ed.storage.verify.bad", v.Problems) }</p>
+					<ul class="items small">
+						for _, m := range v.Missing {
+							<li>
+								<span class="grow">{ p.T(kindLabel(m.Kind)) } №{ strconv.FormatInt(m.ID, 10) }</span>
+								<span class="xs muted">{ p.T(m.Reason) }</span>
+							</li>
+						}
+					</ul>
+					if v.More > 0 {
+						<p class="help">{ p.Tf("ed.storage.more", v.More) }</p>
+					}
+				}
+			</section>
+		}
+		<p class="help">{ p.T("ed.storage.note") }</p>
+	}
+}
+
+func kindLabel(kind string) string {
+	if kind == "image" {
+		return "ed.lib.images"
+	}
+	return "ed.lib.files"
+}

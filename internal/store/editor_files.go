@@ -33,8 +33,8 @@ func (s *EditorStore) AddTaskFile(ctx context.Context, taskID int64, f editor.Fi
 		if n >= editor.MaxFiles {
 			return editor.ErrLimit
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO task_files (task_id, name, size, storage_key) VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
-			taskID, f.Name, f.Size, f.Key).Scan(&f.ID, &f.CreatedAt); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO task_files (task_id, name, size, storage_key, uploaded_by) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+			taskID, f.Name, f.Size, f.Key, nullable(a.ID)).Scan(&f.ID, &f.CreatedAt); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, a, au, taskID)
@@ -81,8 +81,8 @@ func (s *EditorStore) AddArticleImage(ctx context.Context, articleID int64, im e
 		if n >= editor.MaxImages {
 			return editor.ErrLimit
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO article_images (article_id, content_type, size, storage_key) VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
-			articleID, im.ContentType, im.Size, im.Key).Scan(&im.ID, &im.CreatedAt); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO article_images (article_id, name, content_type, size, storage_key, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at`,
+			articleID, im.Name, im.ContentType, im.Size, im.Key, nullable(a.ID)).Scan(&im.ID, &im.CreatedAt); err != nil {
 			return err
 		}
 		return writeAudit(ctx, tx, a, au, articleID)

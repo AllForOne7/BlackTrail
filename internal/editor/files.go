@@ -38,6 +38,7 @@ type File struct {
 // Image is a picture of an article.
 type Image struct {
 	ID          int64
+	Name        string // as it was uploaded, cleaned; empty for pictures from before names were kept
 	ContentType string
 	Size        int64
 	Key         string
@@ -110,7 +111,7 @@ func (s *Service) DeleteTaskFile(ctx context.Context, a Actor, taskID, fileID in
 }
 
 // AddArticleImage records a picture that was stored under key.
-func (s *Service) AddArticleImage(ctx context.Context, a Actor, articleID int64, contentType string, size int64, key string) (Image, error) {
+func (s *Service) AddArticleImage(ctx context.Context, a Actor, articleID int64, name, contentType string, size int64, key string) (Image, error) {
 	art, err := s.Article(ctx, a, articleID)
 	if err != nil {
 		return Image{}, err
@@ -118,7 +119,7 @@ func (s *Service) AddArticleImage(ctx context.Context, a Actor, articleID int64,
 	if size < 1 || size > MaxFileBytes {
 		return Image{}, ErrLimit
 	}
-	return s.store.AddArticleImage(ctx, art.ID, Image{ContentType: contentType, Size: size, Key: key}, a, Audit{Action: "article.image.add", TargetType: "article",
+	return s.store.AddArticleImage(ctx, art.ID, Image{Name: CleanFileName(name), ContentType: contentType, Size: size, Key: key}, a, Audit{Action: "article.image.add", TargetType: "article",
 		Details: map[string]any{"slug": art.Slug, "type": contentType, "size": size}})
 }
 

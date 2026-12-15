@@ -55,6 +55,12 @@
     }
   });
 
+  // A rendered preview comes back with the page: bring it into view.
+  var preview = document.getElementById('preview');
+  if (preview) {
+    preview.focus();
+  }
+
   // Coming back with the Back button must not leave the form stuck.
   window.addEventListener('pageshow', function () {
     document.querySelectorAll('form[data-once]').forEach(reset);

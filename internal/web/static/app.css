@@ -349,3 +349,6 @@ article.prose { max-width:none }
 .segment a.seg { display:inline-flex; align-items:center; gap:var(--sp-2); min-height:42px; padding:0 var(--sp-4); background:var(--s1); color:var(--muted); text-decoration:none }
 .segment a.seg[aria-current=page] { background:var(--accent); color:var(--on-accent) }
 .segment a.seg:not([aria-current]):hover { color:var(--text) }
+
+/* The page "as a student" in the editor */
+.preview-bar { position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-3) }

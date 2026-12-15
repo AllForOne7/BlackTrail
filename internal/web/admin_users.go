@@ -21,6 +21,8 @@ type Managing interface {
 	SetActive(ctx context.Context, a people.Actor, id int64, active bool) error
 	ResetPassword(ctx context.Context, a people.Actor, id int64) (string, error)
 	EndSessions(ctx context.Context, a people.Actor, id int64) (int, error)
+	Delete(ctx context.Context, a people.Actor, id int64, confirm string) error
+	DeleteSelf(ctx context.Context, a people.Actor, password, confirm string) error
 }
 
 func peopleActor(r *http.Request) people.Actor {
@@ -31,7 +33,7 @@ func peopleActor(r *http.Request) people.Actor {
 // userFlash turns ?done=role into the key of a text, for known words only.
 func userFlash(r *http.Request) string {
 	switch v := r.URL.Query().Get("done"); v {
-	case "role", "blocked", "unblocked", "signedout":
+	case "role", "blocked", "unblocked", "signedout", "deleted":
 		return "ed.flash.user." + v
 	}
 	return ""
@@ -226,6 +228,33 @@ func (s *server) userAction(w http.ResponseWriter, r *http.Request, what, done s
 		s.userPage(w, r, id, http.StatusUnprocessableEntity, "ed.user.err.role", "err", "", "")
 	default:
 		s.peopleFail(w, r, what, err)
+	}
+}
+
+// adminUserDelete erases an account for good. The handle must be typed; there
+// is no account page to come back to, so success goes to the list.
+func (s *server) adminUserDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r)
+	if s.People == nil || !ok {
+		s.notFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	err := s.People.Delete(r.Context(), peopleActor(r), id, r.PostFormValue("delete_confirm"))
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/admin/users?done=deleted", http.StatusSeeOther)
+	case errors.Is(err, people.ErrSelf):
+		s.userPage(w, r, id, http.StatusConflict, "ed.user.err.self", "err", "", "")
+	case errors.Is(err, people.ErrLastAdmin):
+		s.userPage(w, r, id, http.StatusConflict, "ed.user.err.lastadmin", "err", "", "")
+	case errors.Is(err, people.ErrConfirm):
+		s.userPage(w, r, id, http.StatusUnprocessableEntity, "ed.user.err.delete", "err", "", "")
+	default:
+		s.peopleFail(w, r, "deleting an account", err)
 	}
 }
 

@@ -30,6 +30,10 @@ func iconPath(name string) string {
 		return "M12 5v14M5 12h14"
 	case "x":
 		return "M6 6l12 12M18 6 6 18"
+	case "chart":
+		return "M4 20V10M10 20V4M16 20v-7M22 20H2"
+	case "clock":
+		return "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"
 	case "users":
 		return "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.3c2 .7 3.5 2.6 3.5 5.7"
 	case "pencil":
@@ -76,11 +80,14 @@ templ adminShell(p Page, title, active string) {
 						@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
 						@adminLink(p, "/admin/tasks", "task", "ed.nav.tasks", active == "tasks")
 						@adminLink(p, "/admin/articles", "book", "ed.nav.articles", active == "articles")
+						@adminLink(p, "/admin/attempts", "chart", "ed.nav.attempts", active == "attempts")
 					</nav>
 					if p.User != nil && p.User.Role == "admin" {
 						<nav class="nav" aria-label={ p.T("ed.nav.people") }>
 							<p class="nav-title">{ p.T("ed.nav.people") }</p>
 							@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+							@adminLink(p, "/admin/files", "folder", "ed.nav.library", active == "library")
+							@adminLink(p, "/admin/audit", "clock", "ed.nav.audit", active == "audit")
 						</nav>
 					}
 					<nav class="nav side-foot" aria-label={ p.T("ed.nav.more") }>
@@ -116,6 +123,7 @@ templ adminShell(p Page, title, active string) {
 				@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
 				@adminLink(p, "/admin/tasks", "task", "ed.nav.tasks", active == "tasks")
 				@adminLink(p, "/admin/articles", "book", "ed.nav.articles", active == "articles")
+				@adminLink(p, "/admin/attempts", "chart", "ed.nav.attempts", active == "attempts")
 				if p.User != nil && p.User.Role == "admin" {
 					@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
 				}
@@ -258,6 +266,29 @@ templ AdminOverviewPage(p Page, v AdminOverview) {
 				}
 			</section>
 			<aside class="stack">
+				<section class="card">
+					<div class="card-head"><h2>{ p.T("ed.tools") }</h2></div>
+					<ul class="items tools">
+						<li>
+							@icon("chart")
+							<a class="grow" href="/admin/attempts">{ p.T("ed.nav.attempts") }</a>
+						</li>
+						if v.Admin {
+							<li>
+								@icon("users")
+								<a class="grow" href="/admin/users">{ p.T("ed.nav.users") }</a>
+							</li>
+							<li>
+								@icon("folder")
+								<a class="grow" href="/admin/files">{ p.T("ed.nav.library") }</a>
+							</li>
+							<li>
+								@icon("clock")
+								<a class="grow" href="/admin/audit">{ p.T("ed.nav.audit") }</a>
+							</li>
+						}
+					</ul>
+				</section>
 				<section class="card">
 					<div class="card-head"><h2>{ p.T("ed.attention") }</h2></div>
 					if len(v.Notes) == 0 {

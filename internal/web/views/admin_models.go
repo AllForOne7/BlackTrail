@@ -142,6 +142,10 @@ type TaskForm struct {
 	TotalPoints          int
 	Files                []FileRow
 	FilesEditable        bool
+	// Preview is set when the form comes back with the text rendered; nothing is saved.
+	Preview                        bool
+	PreviewBodyUK, PreviewBodyEN   string
+	PreviewStepsUK, PreviewStepsEN string
 }
 
 // QField is the name of a field of question n.
@@ -270,4 +274,134 @@ type UserSecret struct {
 	Role     string
 	Password string
 	Created  bool // a new account, otherwise a reset
+}
+
+// AuditRow is a line of the journal.
+type AuditRow struct {
+	ID                               int64
+	At, Actor, ActorURL              string
+	Action, Label, Target, TargetURL string
+	Summary                          string
+}
+
+// AuditChoice is a kind of action offered in the filter.
+type AuditChoice struct{ Value, Label string }
+
+// AuditDetail is one piece of metadata of an entry.
+type AuditDetail struct{ Key, Value string }
+
+// AdminAudit is the list of entries.
+type AdminAudit struct {
+	Rows                  []AuditRow
+	Total, Page, Pages    int
+	Actor, Action, Target string
+	TargetID, From, To    string
+	Actions               []AuditChoice
+	PrevURL, NextURL      string
+	Filtered              bool
+}
+
+// AdminAuditEvent is the page of one entry.
+type AdminAuditEvent struct {
+	Row       AuditRow
+	Time      string
+	ActorGone bool
+	Details   []AuditDetail
+}
+
+// AttemptsChoice is a task offered in the filter.
+type AttemptsChoice struct{ Value, Label string }
+
+// AttemptsRow is a question and its wrong answers.
+type AttemptsRow struct {
+	Number                  int
+	Prompt, Task, TaskURL   string
+	Attempts, Users, Solves int
+	Per, Last               string
+}
+
+// AttemptsBar is a day of the curve; the height is a percentage of the highest day.
+type AttemptsBar struct {
+	X, Height, Attempts, People int
+	Day                         string
+}
+
+// AttemptsPerson is a person with many wrong answers.
+type AttemptsPerson struct {
+	URL, Handle         string
+	Attempts, Questions int
+}
+
+// AdminAttempts is the page of wrong-answer statistics.
+type AdminAttempts struct {
+	Admin                         bool
+	From, To, Task, User, Sort    string
+	UserMissing, Filtered         bool
+	Attempts, People, Tasks       int
+	Total, Page, Pages, Retention int
+	MostPerDay, BarsWidth         int
+	TaskChoices                   []AttemptsChoice
+	Rows                          []AttemptsRow
+	Bars                          []AttemptsBar
+	TopUsers                      []AttemptsPerson
+	SortLinks                     map[string]string
+	PrevURL, NextURL              string
+}
+
+// PreviewInfo marks a page that is shown "as a student": it is made from the
+// editor's copy, only reads, and links back to the editor.
+type PreviewInfo struct {
+	EditURL string
+	Status  string // of the task or the article: draft, published or archived
+}
+
+// LibraryRow is a file or a picture of the library.
+type LibraryRow struct {
+	Kind                      string
+	ID                        int64
+	Name, Format, Size, Date  string
+	Uploader, UploaderURL     string
+	Parent, ParentURL, Status string
+	ViewURL                   string
+	Thumb                     bool
+	Lock                      string // why it cannot be removed; empty when it can
+}
+
+// AdminLibrary is the page of the library.
+type AdminLibrary struct {
+	Rows                []LibraryRow
+	Query, Type, Sort   string
+	Total, Page, Pages  int
+	Files, Images       int
+	FileSize, ImageSize string
+	Filtered            bool
+	Banner, Flash       string
+	SortLinks           map[string]string
+	PrevURL, NextURL    string
+}
+
+// StorageFile is a stored file that has no record.
+type StorageFile struct {
+	Name, Size, Date string
+	Temp             bool
+}
+
+// StorageProblem is a record whose file is missing.
+type StorageProblem struct {
+	Kind, Reason string
+	ID           int64
+}
+
+// AdminStorage is the page of the file storage. Ran is "", "check", "clean" or "verify".
+type AdminStorage struct {
+	MinAge                              int // hours
+	Ran                                 string
+	Busy, Refused                       bool
+	Scanned, Referenced, Young, Foreign int
+	Orphans, StaleTemp, Removed, Failed int
+	OrphanSize, RemovedSize             string
+	Listed                              []StorageFile
+	Checked, Problems                   int
+	Missing                             []StorageProblem
+	More                                int
 }

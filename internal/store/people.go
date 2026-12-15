@@ -242,6 +242,30 @@ func (s *PeopleStore) EndSessions(ctx context.Context, id int64, a people.Actor)
 	return n, mapPeopleError(err, "ending sessions")
 }
 
+func (s *PeopleStore) Delete(ctx context.Context, id int64, a people.Actor, self bool) error {
+	err := s.withTx(ctx, func(tx pgx.Tx) error {
+		role, _, err := lockUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		// The entry names the role and whether the person asked themselves, never the handle.
+		if err := auditPerson(ctx, tx, a, "user.delete", id, map[string]any{"role": role, "self": self}); err != nil {
+			return err
+		}
+		// erase_user turns the name in the older entries into a number and
+		// removes the account; the trigger refuses the last administrator.
+		var gone bool
+		if err := tx.QueryRow(ctx, `SELECT erase_user($1)`, id).Scan(&gone); err != nil {
+			return err
+		}
+		if !gone {
+			return people.ErrNotFound
+		}
+		return nil
+	})
+	return mapPeopleError(err, "deleting an account")
+}
+
 func mapPeopleError(err error, what string) error {
 	switch {
 	case err == nil:

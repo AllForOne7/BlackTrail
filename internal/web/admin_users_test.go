@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AllForOne7/BlackTrail/internal/auth"
 	"github.com/AllForOne7/BlackTrail/internal/people"
 )
 
@@ -60,6 +61,18 @@ func (f *fakePeople) ResetPassword(_ context.Context, a people.Actor, id int64) 
 func (f *fakePeople) EndSessions(_ context.Context, a people.Actor, id int64) (int, error) {
 	f.calls = append(f.calls, "signout")
 	return 1, f.err
+}
+
+func (f *fakePeople) Delete(_ context.Context, a people.Actor, id int64, confirm string) error {
+	f.calls = append(f.calls, "delete typed="+confirm)
+	return f.err
+}
+func (f *fakePeople) DeleteSelf(_ context.Context, a people.Actor, password, confirm string) error {
+	f.calls = append(f.calls, "deleteself typed="+confirm)
+	if password == "" {
+		return auth.ErrInvalidCredentials
+	}
+	return f.err
 }
 
 func newPeopleServer(fp *fakePeople) *testServer {
@@ -301,5 +314,109 @@ func TestBlockedAccountOffersUnblock(t *testing.T) {
 	body := call(ts, adminTok, "GET", "/admin/users/21", nil).Body.String()
 	if !strings.Contains(body, "/admin/users/21/unblock") || strings.Contains(body, "/admin/users/21/block\"") {
 		t.Error("a blocked account must offer unblocking only")
+	}
+}
+
+func TestAdministratorDeletesAnAccountOnlyWithTheHandleTyped(t *testing.T) {
+	fp := &fakePeople{acc: sampleAccount()}
+	ts := newPeopleServer(fp)
+	for _, tok := range []string{"", studentTok, authorTok} {
+		w := call(ts, tok, "POST", "/admin/users/21/delete", url.Values{"delete_confirm": {"olena"}})
+		if w.Code != http.StatusSeeOther && w.Code != http.StatusForbidden || len(fp.calls) != 0 {
+			t.Errorf("token %q: %d %v", tok, w.Code, fp.calls)
+		}
+	}
+	page := call(ts, adminTok, "GET", "/admin/users/21", nil).Body.String()
+	for _, want := range []string{`action="/admin/users/21/delete"`, `name="delete_confirm"`, "Видалити обліковку"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the account page lacks %q", want)
+		}
+	}
+	w := call(ts, adminTok, "POST", "/admin/users/21/delete", url.Values{"delete_confirm": {"olena"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/users?done=deleted" || fp.calls[len(fp.calls)-1] != "delete typed=olena" {
+		t.Errorf("delete: %d %s %v", w.Code, w.Header().Get("Location"), fp.calls)
+	}
+	if b := call(ts, adminTok, "GET", "/admin/users?done=deleted", nil).Body.String(); !strings.Contains(b, "Обліковку видалено") {
+		t.Error("the list does not confirm the deletion")
+	}
+	for err, want := range map[error]int{people.ErrConfirm: 422, people.ErrLastAdmin: 409, people.ErrSelf: 409} {
+		fp.err = err
+		if w := call(ts, adminTok, "POST", "/admin/users/21/delete", url.Values{"delete_confirm": {"x"}}); w.Code != want {
+			t.Errorf("%v: %d want %d", err, w.Code, want)
+		}
+	}
+	fp.err = people.ErrNotFound
+	if w := call(ts, adminTok, "POST", "/admin/users/21/delete", url.Values{}); w.Code != http.StatusNotFound {
+		t.Errorf("missing: %d", w.Code)
+	}
+	for _, id := range []string{"0", "x", "-3"} {
+		if w := call(ts, adminTok, "POST", "/admin/users/"+id+"/delete", url.Values{}); w.Code != http.StatusNotFound {
+			t.Errorf("id %q: %d", id, w.Code)
+		}
+	}
+	// Not wired: no page.
+	bare := NewHandler(Options{Log: slog.New(slog.DiscardHandler), DB: pinger{}, Auth: ts.auth})
+	r := httptestRequest("POST", "/me/delete", studentTok)
+	if w := do(t, bare, r); w.Code != http.StatusNotFound {
+		t.Errorf("not wired: %d", w.Code)
+	}
+}
+
+func TestAPersonDeletesTheirOwnAccount(t *testing.T) {
+	fp := &fakePeople{acc: sampleAccount()}
+	ts := newPeopleServer(fp)
+	if w := call(ts, "", "POST", "/me/delete", url.Values{"password": {"x"}, "confirm": {"stu"}}); w.Code != http.StatusSeeOther {
+		t.Errorf("guest: %d", w.Code)
+	}
+	if len(fp.calls) != 0 {
+		t.Fatal("a guest reached the rules")
+	}
+	page := call(ts, studentTok, "GET", "/me/settings", nil).Body.String()
+	for _, want := range []string{`action="/me/delete"`, `type="password"`, `name="confirm"`, "Видалення обліковки"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the settings page lacks %q", want)
+		}
+	}
+	// No password: the form says so and nothing is deleted.
+	w := call(ts, studentTok, "POST", "/me/delete", url.Values{"confirm": {"stu"}})
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Поточний пароль невірний") {
+		t.Errorf("no password: %d", w.Code)
+	}
+	fp.err = people.ErrConfirm
+	if w := call(ts, studentTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"nope"}}); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Нік не збігається") {
+		t.Errorf("handle: %d", w.Code)
+	}
+	fp.err = people.ErrLastAdmin
+	if w := call(ts, adminTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"boss"}}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "останній адміністратор") {
+		t.Errorf("last admin: %d", w.Code)
+	}
+	fp.err = &auth.RateLimitError{RetryAfter: 30 * time.Second}
+	if w := call(ts, studentTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"stu"}}); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "30" {
+		t.Errorf("limited: %d %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	// Success: the cookie is cleared and the page says so; nothing is cached.
+	fp.err = nil
+	w = call(ts, studentTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"stu"}})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Обліковку видалено") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("success: %d %q", w.Code, w.Header().Get("Cache-Control"))
+	}
+	cleared := false
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge < 0 && strings.Contains(c.Name, "session") {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Errorf("the session cookie was not cleared: %v", w.Result().Cookies())
+	}
+	if last := fp.calls[len(fp.calls)-1]; last != "deleteself typed=stu" {
+		t.Errorf("calls: %v", fp.calls)
+	}
+	// Cross-site posts are refused before they reach the rules.
+	n := len(fp.calls)
+	r := httptestRequest("POST", "/me/delete", studentTok)
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	if w := ts.do(r); w.Code != http.StatusForbidden || len(fp.calls) != n {
+		t.Errorf("cross-site: %d", w.Code)
 	}
 }
