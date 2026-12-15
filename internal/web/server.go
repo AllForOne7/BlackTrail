@@ -35,6 +35,7 @@ type Options struct {
 	Log            *slog.Logger
 	DB             Pinger
 	Auth           Authenticator // nil serves everybody as a guest
+	Learn          Learning      // nil: the task pages do not exist
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
 }
@@ -92,6 +93,9 @@ func (s *server) routes() []route {
 		{"POST", "/login", public, s.login},
 		{"POST", "/logout", public, s.logout},
 		{"GET", "/forgot", public, s.forgot},
+		{"GET", "/tasks/{slug}", public, s.task},
+		{"POST", "/tasks/{slug}/answer", student, s.answer},
+		{"POST", "/tasks/{slug}/hint", student, s.openHint},
 		{"GET", "/me", student, s.me},
 		{"GET", "/me/settings", student, s.settingsForm},
 		{"POST", "/me/settings", student, s.settingsSave},

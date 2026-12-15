@@ -25,6 +25,7 @@ import (
 	"github.com/AllForOne7/BlackTrail/internal/auth"
 	"github.com/AllForOne7/BlackTrail/internal/config"
 	"github.com/AllForOne7/BlackTrail/internal/database"
+	"github.com/AllForOne7/BlackTrail/internal/learn"
 	"github.com/AllForOne7/BlackTrail/internal/store"
 	"github.com/AllForOne7/BlackTrail/internal/web"
 )
@@ -80,6 +81,10 @@ func migrate(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	// Without the key no answer can be checked, so the server does not start half-working.
+	if len(cfg.AnswerKey) == 0 {
+		return errors.New("BLACKTRAIL_ANSWER_KEY is required: 64 hexadecimal characters")
+	}
 	// The pool connects on first use: a database that is still starting shows
 	// up in /readyz instead of stopping the process.
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
@@ -101,6 +106,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Addr: cfg.Addr,
 		Handler: web.NewHandler(web.Options{
 			Log: log, DB: pool, Auth: accounts,
+			Learn:        learn.NewService(learn.Options{Store: store.New(pool), Key: cfg.AnswerKey}),
 			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -132,6 +138,9 @@ func admin(ctx context.Context, cfg config.Config, log *slog.Logger, args []stri
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
+	if len(args) == 1 && args[0] == "demo" {
+		return runDemo(ctx, cfg, store.New(pool), os.Stdout)
+	}
 	// One hash at a time is enough for a person at a keyboard.
 	cfg.HashConcurrency = 1
 	svc, err := newAccounts(cfg, pool, log)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/AllForOne7/BlackTrail/internal/auth"
+	"github.com/AllForOne7/BlackTrail/internal/config"
 )
 
 type stubStaff struct {
@@ -70,5 +71,31 @@ func TestAdminRefusals(t *testing.T) {
 		if strings.Contains(out.String(), "password:") {
 			t.Errorf("%s: a password was printed for a failed command", name)
 		}
+	}
+}
+
+type stubSeed struct {
+	created bool
+	key     []byte
+}
+
+func (s *stubSeed) SeedDemo(_ context.Context, key []byte, _ string) (bool, error) {
+	s.key = key
+	return s.created, nil
+}
+
+func TestDemoNeedsTheKeyAndIsRepeatable(t *testing.T) {
+	var out bytes.Buffer
+	if err := runDemo(context.Background(), config.Config{}, &stubSeed{}, &out); err == nil {
+		t.Fatal("the demo content cannot be stored without the answer key")
+	}
+	cfg := config.Config{AnswerKey: bytes.Repeat([]byte{1}, 32)}
+	seed := &stubSeed{created: true}
+	if err := runDemo(context.Background(), cfg, seed, &out); err != nil || !strings.Contains(out.String(), "Demo content added") || len(seed.key) != 32 {
+		t.Fatalf("first run: %q %v", out.String(), err)
+	}
+	out.Reset()
+	if err := runDemo(context.Background(), cfg, &stubSeed{}, &out); err != nil || !strings.Contains(out.String(), "already") {
+		t.Fatalf("second run: %q %v", out.String(), err)
 	}
 }

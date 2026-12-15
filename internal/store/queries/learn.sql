@@ -1,0 +1,77 @@
+-- Queries of tasks, answers and hints. Time comes from the application.
+
+-- name: PublishedTask :one
+-- A task is visible only while it and its topic are published.
+SELECT t.id, t.slug, t.position, t.difficulty, t.title_en, t.title_uk, t.body_en, t.body_uk,
+       t.steps_en, t.steps_uk, t.connection, t.topic_id,
+       tp.slug AS topic_slug, tp.track, tp.title_en AS topic_title_en, tp.title_uk AS topic_title_uk
+FROM tasks t
+JOIN topics tp ON tp.id = t.topic_id
+WHERE t.slug = @slug AND t.status = 'published' AND tp.status = 'published';
+
+-- name: ActiveQuestions :many
+SELECT id, prompt_en, prompt_uk, points, format_hint
+FROM questions
+WHERE task_id = @task_id AND archived_at IS NULL
+ORDER BY position, id;
+
+-- name: TaskHints :many
+SELECT id, text_en, text_uk
+FROM hints
+WHERE task_id = @task_id
+ORDER BY position, id;
+
+-- name: UserSolves :many
+-- Includes questions archived since: their points still belong to the person.
+SELECT s.question_id, s.points, s.solved_at
+FROM solves s
+JOIN questions q ON q.id = s.question_id
+WHERE s.user_id = @user_id AND q.task_id = @task_id;
+
+-- name: UserRevealedHints :many
+SELECT r.hint_id
+FROM hint_reveals r
+JOIN hints h ON h.id = r.hint_id
+WHERE r.user_id = @user_id AND h.task_id = @task_id;
+
+-- name: PreviousTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = @topic_id AND status = 'published'
+  AND (position < @position OR (position = @position AND id < @id))
+ORDER BY position DESC, id DESC
+LIMIT 1;
+
+-- name: NextTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = @topic_id AND status = 'published'
+  AND (position > @position OR (position = @position AND id > @id))
+ORDER BY position, id
+LIMIT 1;
+
+-- name: QuestionForCheck :one
+SELECT q.id, q.task_id, q.answer_mac, t.slug AS task_slug
+FROM questions q
+JOIN tasks t ON t.id = q.task_id
+JOIN topics tp ON tp.id = t.topic_id
+WHERE q.id = @id AND q.archived_at IS NULL AND t.status = 'published' AND tp.status = 'published';
+
+-- name: InsertSolve :one
+-- Takes the points the question has at this moment. No row comes back when the
+-- person had solved it already (or the question was archived in the meantime).
+INSERT INTO solves (user_id, question_id, points, solved_at)
+SELECT @user_id, q.id, q.points, @now
+FROM questions q
+WHERE q.id = @question_id AND q.archived_at IS NULL
+ON CONFLICT DO NOTHING
+RETURNING points;
+
+-- name: InsertAttempt :exec
+INSERT INTO attempts (user_id, question_id, created_at)
+VALUES (@user_id, @question_id, @now);
+
+-- name: InsertHintReveal :exec
+INSERT INTO hint_reveals (user_id, hint_id, revealed_at)
+VALUES (@user_id, @hint_id, @now)
+ON CONFLICT DO NOTHING;

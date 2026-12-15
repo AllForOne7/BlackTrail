@@ -42,7 +42,7 @@ func compose(t *testing.T) project {
 		t.Skip("docker is not installed")
 	}
 	cmd := exec.Command("docker", "compose", "-f", "../../compose.yml", "config", "--format", "json")
-	cmd.Env = append(os.Environ(), "BLACKTRAIL_DB_OWNER_PASSWORD=owner-secret", "BLACKTRAIL_DB_APP_PASSWORD=app-secret")
+	cmd.Env = append(os.Environ(), "BLACKTRAIL_DB_OWNER_PASSWORD=owner-secret", "BLACKTRAIL_DB_APP_PASSWORD=app-secret", "BLACKTRAIL_ANSWER_KEY=unused")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("docker compose config: %v", err)

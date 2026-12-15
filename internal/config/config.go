@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -24,6 +25,10 @@ type Config struct {
 	// TrustedProxies are the networks of reverse proxies whose X-Forwarded-For
 	// header is believed. Empty means the address of the connection is used.
 	TrustedProxies []netip.Prefix
+	// AnswerKey keys the HMAC of the answers. It lives only in the environment:
+	// a copy of the database alone does not reveal the answers. Empty when unset;
+	// the commands that check or store answers refuse to start without it.
+	AnswerKey []byte
 
 	// Limits of sign-in and registration; see docs/auth.md.
 	LoginPerMinute     int // per address and name
@@ -58,6 +63,9 @@ func Load(getenv func(string) string) (Config, error) {
 		c.CookieSecure = secure
 	}
 	var err error
+	if c.AnswerKey, err = answerKey(getenv("BLACKTRAIL_ANSWER_KEY")); err != nil {
+		return Config{}, fmt.Errorf("BLACKTRAIL_ANSWER_KEY: %w", err)
+	}
 	if c.TrustedProxies, err = proxies(getenv("BLACKTRAIL_TRUSTED_PROXIES")); err != nil {
 		return Config{}, fmt.Errorf("BLACKTRAIL_TRUSTED_PROXIES: %w", err)
 	}
@@ -80,6 +88,26 @@ func Load(getenv func(string) string) (Config, error) {
 		c.LoginAddrPerMinute = c.LoginPerMinute // one name cannot be allowed more than the whole address
 	}
 	return c, nil
+}
+
+// answerKey reads the key as 64 hexadecimal characters (32 bytes). An empty
+// value means no key; an obviously weak one (one repeated byte) is refused.
+func answerKey(v string) ([]byte, error) {
+	if v == "" {
+		return nil, nil
+	}
+	key, err := hex.DecodeString(v)
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("must be 64 hexadecimal characters (32 random bytes)")
+	}
+	same := true
+	for _, b := range key[1:] {
+		same = same && b == key[0]
+	}
+	if same {
+		return nil, errors.New("must be random, not one repeated byte")
+	}
+	return key, nil
 }
 
 // number reads a whole number from 0 to max; an empty value gives def.

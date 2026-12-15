@@ -317,3 +317,16 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 /* signed-in header: a long handle is cut, and the controls wrap instead of overflowing */
 .public-top .account { max-width:14ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; line-height:var(--btn-h, 2rem) }
 @media (max-width:719px) { .public-top { flex-wrap:wrap; row-gap:var(--sp-2) } }
+
+/* ---------- task page details ---------- */
+.label-top { font-size:var(--t-md); margin-bottom:var(--sp-3) }
+.verdict-next { margin-top:var(--sp-3) }
+.verdict:focus { outline:none }
+.prose table { border-collapse:collapse; width:100%; margin:var(--sp-4) 0; font-size:var(--t-sm) }
+.prose th, .prose td { border:1px solid var(--line); padding:var(--sp-2) var(--sp-3); text-align:left }
+.prose p + p, .prose p + ul, .prose p + ol { margin-top:var(--sp-3) }
+.prose a { color:var(--accent) }
+.hint-item + .hint-item { margin-top:var(--sp-2) }
+.prose h3 { font-size:var(--t-md); margin:var(--sp-5) 0 var(--sp-2) }
+.to-answer { display:none; align-self:flex-start }
+@media (max-width:1079px) { .to-answer { display:inline-flex } }

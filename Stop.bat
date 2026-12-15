@@ -20,6 +20,8 @@ if exist .env goto have_env
 set "BLACKTRAIL_DB_OWNER_PASSWORD=unused"
 set "BLACKTRAIL_DB_APP_PASSWORD=unused"
 :have_env
+rem Only needed to read compose.yml; never used to start anything.
+if not defined BLACKTRAIL_ANSWER_KEY set "BLACKTRAIL_ANSWER_KEY=unused"
 
 if /i "%~1"=="purge" goto purge
 

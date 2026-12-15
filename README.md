@@ -22,12 +22,12 @@ docker compose run --rm api admin reset <ник>   # забытый пароль
 Нужен только Docker. Один раз создайте `.env` с паролями базы. PowerShell:
 
 ```powershell
-function New-Secret {
-    $bytes = New-Object byte[] 24
+function New-Secret($length = 24) {
+    $bytes = New-Object byte[] $length
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     -join ($bytes | ForEach-Object { $_.ToString('x2') })
 }
-"BLACKTRAIL_DB_OWNER_PASSWORD=$(New-Secret)", "BLACKTRAIL_DB_APP_PASSWORD=$(New-Secret)" |
+"BLACKTRAIL_DB_OWNER_PASSWORD=$(New-Secret)", "BLACKTRAIL_DB_APP_PASSWORD=$(New-Secret)", "BLACKTRAIL_ANSWER_KEY=$(New-Secret 32)" |
     Set-Content -Encoding ascii .env
 ```
 

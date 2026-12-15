@@ -40,6 +40,12 @@ echo [2/5] Created .env with new random passwords.
 goto env_done
 :env_ok
 echo [2/5] Found .env.
+rem An older .env has no key for the answers: add one (it must never change afterwards, or stored answers stop matching).
+findstr /b /c:"BLACKTRAIL_ANSWER_KEY=" .env >nul 2>&1
+if not errorlevel 1 goto env_done
+powershell -NoProfile -Command "$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); Add-Content -Encoding ascii .env ("`nBLACKTRAIL_ANSWER_KEY=" + (-join ($b | ForEach-Object { $_.ToString('x2') })))"
+if errorlevel 1 goto fail
+echo       Added BLACKTRAIL_ANSWER_KEY to .env.
 :env_done
 
 rem --- 3. Build and apply migrations (the schema owner password is used only for this one run)
@@ -89,5 +95,5 @@ pause
 exit /b 1
 
 :makeenv
-powershell -NoProfile -Command "function S { $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) }; ('BLACKTRAIL_DB_OWNER_PASSWORD=' + (S)), ('BLACKTRAIL_DB_APP_PASSWORD=' + (S)), 'BLACKTRAIL_COOKIE_SECURE=false' | Set-Content -Encoding ascii .env"
+powershell -NoProfile -Command "function S { $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) }; function S2 { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) }; ('BLACKTRAIL_DB_OWNER_PASSWORD=' + (S)), ('BLACKTRAIL_DB_APP_PASSWORD=' + (S)), ('BLACKTRAIL_ANSWER_KEY=' + (S2)), 'BLACKTRAIL_COOKIE_SECURE=false' | Set-Content -Encoding ascii .env"
 exit /b %errorlevel%

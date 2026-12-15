@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/AllForOne7/BlackTrail/internal/auth"
+	"github.com/AllForOne7/BlackTrail/internal/config"
 )
 
 // actorCLI is written to the audit log for what is done from the command line:
@@ -21,7 +22,8 @@ type staffService interface {
 
 const adminUsage = `usage:
   blacktrail admin create <handle>   make an administrator with a temporary password
-  blacktrail admin reset <handle>    give an account a new temporary password and end its sessions`
+  blacktrail admin reset <handle>    give an account a new temporary password and end its sessions
+  blacktrail admin demo              add a demo topic with two tasks to try the platform`
 
 // runAdmin runs "admin create|reset <handle>". The temporary password goes to
 // out, once, and nowhere else: not to the log and not to the database in clear.
@@ -58,5 +60,27 @@ func runAdmin(ctx context.Context, svc staffService, out io.Writer, args []strin
 		return err
 	}
 	_, err = fmt.Fprintf(out, "%s\n  handle:   %s\n  password: %s\nThe password is shown once. It has to be changed at the first sign-in.\n", done, handle, password)
+	return err
+}
+
+// demoSeeder adds the demo content.
+type demoSeeder interface {
+	SeedDemo(ctx context.Context, key []byte, actor string) (bool, error)
+}
+
+// runDemo adds the demo tasks, once.
+func runDemo(ctx context.Context, cfg config.Config, seed demoSeeder, out io.Writer) error {
+	if len(cfg.AnswerKey) == 0 {
+		return errors.New("BLACKTRAIL_ANSWER_KEY is required: the answers are stored under it")
+	}
+	created, err := seed.SeedDemo(ctx, cfg.AnswerKey, actorCLI)
+	if err != nil {
+		return err
+	}
+	if !created {
+		_, err = fmt.Fprintln(out, "The demo content is already there.")
+		return err
+	}
+	_, err = fmt.Fprintln(out, "Demo content added: /tasks/demo-forgotten-backup and /tasks/demo-open-directory.")
 	return err
 }

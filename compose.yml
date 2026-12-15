@@ -27,6 +27,8 @@ services:
     restart: always
     environment:
       BLACKTRAIL_DATABASE_URL: postgres://blacktrail_app:${BLACKTRAIL_DB_APP_PASSWORD}@db:5432/blacktrail?sslmode=disable
+      # Keys the HMAC of the answers. Without it the database alone does not reveal them.
+      BLACKTRAIL_ANSWER_KEY: ${BLACKTRAIL_ANSWER_KEY:?set it in .env}
       BLACKTRAIL_COOKIE_SECURE: ${BLACKTRAIL_COOKIE_SECURE:-false}
       # Reverse proxies whose X-Forwarded-For is believed (CIDR list). Empty: the connection address is used.
       BLACKTRAIL_TRUSTED_PROXIES: ${BLACKTRAIL_TRUSTED_PROXIES:-}

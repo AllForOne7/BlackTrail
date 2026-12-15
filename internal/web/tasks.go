@@ -1,0 +1,166 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/web/views"
+)
+
+// Learning is what the task pages need from the rules of tasks.
+type Learning interface {
+	Page(ctx context.Context, slug string, userID int64) (learn.Page, error)
+	Answer(ctx context.Context, userID int64, slug string, questionID int64, answer string) (learn.Verdict, error)
+	OpenHint(ctx context.Context, userID int64, slug string, hintID int64) error
+}
+
+// task shows the task. A guest reads the condition; the rest needs an account.
+func (s *server) task(w http.ResponseWriter, r *http.Request) {
+	s.showTask(w, r, http.StatusOK, nil)
+}
+
+// showTask renders the page. verdict is the result of an answer that was just sent.
+func (s *server) showTask(w http.ResponseWriter, r *http.Request, status int, verdict *learn.Verdict) {
+	slug := chi.URLParam(r, "slug")
+	if s.Learn == nil {
+		s.notFound(w, r)
+		return
+	}
+	var userID int64
+	if id := identity(r); id != nil {
+		userID = id.ID
+	}
+	pg, err := s.Learn.Page(r.Context(), slug, userID)
+	if errors.Is(err, learn.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.Log.Error("loading a task", "error", err, "request", requestID(r))
+		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
+		return
+	}
+	p := s.page(r)
+	p.Path = "/tasks/" + slug // a POST address is not a page: switches and sign-in come back to the task
+	s.render(w, r, status, views.Task(p, taskView(p, pg, verdict)))
+}
+
+// taskView prepares the texts of the page in its language.
+func taskView(p views.Page, pg learn.Page, v *learn.Verdict) views.TaskView {
+	fallback := false
+	pick := func(t learn.Text) string {
+		text, fb := t.Pick(p.Lang)
+		fallback = fallback || fb
+		return text
+	}
+	t := pg.Task
+	out := views.TaskView{
+		Slug: t.Slug, Title: pick(t.Title), Body: renderMarkdown(pick(t.Body)), Steps: renderMarkdown(pick(t.Steps)),
+		Track: t.Track, TopicTitle: pick(t.TopicTitle), Difficulty: t.Difficulty, Connection: t.Connection,
+		Guest: pg.Guest, QuestionCount: len(pg.Questions), SolvedCount: pg.SolvedN,
+		Earned: pg.Earned, Total: pg.Total, Passed: pg.Passed, HintCount: pg.HintCount, NextHint: pg.NextHint,
+	}
+	for i, q := range pg.Questions {
+		qv := views.QuestionView{ID: q.ID, Number: i + 1, Prompt: pick(q.Prompt), Points: q.Points,
+			Format: q.FormatHint, Solved: q.Solved, Earned: q.Earned}
+		if v != nil && v.QuestionID == q.ID {
+			qv.Verdict = verdictView(p, v)
+		}
+		out.Questions = append(out.Questions, qv)
+	}
+	for _, h := range pg.Opened {
+		out.Hints = append(out.Hints, views.HintView{Number: h.Number, Text: pick(h.Text)})
+	}
+	link := func(l *learn.Link) *views.LinkView {
+		if l == nil {
+			return nil
+		}
+		return &views.LinkView{Slug: l.Slug, Title: pick(l.Title)}
+	}
+	out.Prev, out.Next = link(pg.Prev), link(pg.Next)
+	out.Fallback = fallback
+	return out
+}
+
+func verdictView(p views.Page, v *learn.Verdict) *views.VerdictView {
+	out := &views.VerdictView{Points: v.Points}
+	switch v.Kind {
+	case learn.Correct:
+		out.Kind = "correct"
+	case learn.Wrong:
+		out.Kind = "wrong"
+	case learn.Already:
+		out.Kind = "already"
+		out.Date = v.SolvedAt.Format("02.01.2006")
+	case learn.Empty:
+		out.Kind = "empty"
+	case learn.TooLong:
+		out.Kind = "long"
+	case learn.Limited:
+		out.Kind = "limited"
+		out.Seconds = max(1, int((v.RetryAfter+time.Second-1)/time.Second))
+	}
+	return out
+}
+
+// answer checks an answer and shows the same page with the result in place.
+// The page is the response of the POST, and nothing is kept in the address.
+func (s *server) answer(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	if s.Learn == nil || r.ParseForm() != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	qid, err := strconv.ParseInt(r.PostFormValue("question"), 10, 64)
+	if err != nil || qid <= 0 {
+		s.notFound(w, r)
+		return
+	}
+	id := identity(r)
+	v, err := s.Learn.Answer(r.Context(), id.ID, slug, qid, r.PostFormValue("answer"))
+	switch {
+	case errors.Is(err, learn.ErrNotFound):
+		s.notFound(w, r)
+		return
+	case err != nil:
+		s.Log.Error("checking an answer", "error", err, "request", requestID(r))
+		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
+		return
+	}
+	status := http.StatusOK
+	switch v.Kind {
+	case learn.Empty, learn.TooLong:
+		status = http.StatusUnprocessableEntity
+	case learn.Limited:
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((v.RetryAfter+time.Second-1)/time.Second))))
+	}
+	s.showTask(w, r, status, &v)
+}
+
+// openHint opens the next hint and goes back to the task.
+func (s *server) openHint(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	if s.Learn == nil || r.ParseForm() != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	hint, _ := strconv.ParseInt(r.PostFormValue("hint"), 10, 64)
+	err := s.Learn.OpenHint(r.Context(), identity(r).ID, slug, hint)
+	switch {
+	case errors.Is(err, learn.ErrNotFound):
+		s.notFound(w, r)
+		return
+	case err != nil:
+		s.Log.Error("opening a hint", "error", err, "request", requestID(r))
+		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
+		return
+	}
+	http.Redirect(w, r, "/tasks/"+slug+"#hints", http.StatusSeeOther)
+}

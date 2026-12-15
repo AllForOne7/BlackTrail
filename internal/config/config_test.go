@@ -2,6 +2,7 @@ package config
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,9 @@ func TestLoadRejects(t *testing.T) {
 		"zero register limit": {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_REGISTER_PER_HOUR": "0"},
 		"too many hash slots": {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_HASH_CONCURRENCY": "5"},
 		"negative limit":      {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_LOGIN_PER_MINUTE": "-1"},
+		"short answer key":    {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_ANSWER_KEY": "abcd"},
+		"non-hex answer key":  {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_ANSWER_KEY": strings.Repeat("zz", 32)},
+		"repeated answer key": {"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_ANSWER_KEY": strings.Repeat("ab", 32)},
 	} {
 		if _, err := Load(env(m)); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -59,5 +63,17 @@ func TestLoadProxiesAndLimits(t *testing.T) {
 	}
 	if c.LoginPerMinute != 70 || c.LoginAddrPerMinute != 70 || c.HashConcurrency != 2 || c.RegisterPerHour != 200 {
 		t.Errorf("limits %+v: one name must not be allowed more than the whole address", c)
+	}
+}
+
+func TestAnswerKey(t *testing.T) {
+	key := "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+	c, err := Load(env(map[string]string{"BLACKTRAIL_DATABASE_URL": "x", "BLACKTRAIL_ANSWER_KEY": key}))
+	if err != nil || len(c.AnswerKey) != 32 || c.AnswerKey[31] != 0x1f {
+		t.Fatalf("key not read: %v %v", c.AnswerKey, err)
+	}
+	c, err = Load(env(map[string]string{"BLACKTRAIL_DATABASE_URL": "x"}))
+	if err != nil || c.AnswerKey != nil {
+		t.Fatalf("an unset key must stay empty: %v %v", c.AnswerKey, err)
 	}
 }
