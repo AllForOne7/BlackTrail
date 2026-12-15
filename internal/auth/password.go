@@ -76,6 +76,7 @@ func NewHasher(p Params, concurrency, queue int, wait time.Duration) (*Hasher, e
 
 // Hash returns the PHC string of password.
 func (h *Hasher) Hash(ctx context.Context, password string) (string, error) {
+	password = NormalizePassword(password) // here, so no caller can forget it
 	release, err := h.acquire(ctx)
 	if err != nil {
 		return "", err
@@ -87,6 +88,7 @@ func (h *Hasher) Hash(ctx context.Context, password string) (string, error) {
 // Verify checks password against an encoded hash. upgrade is true when the
 // hash was made with settings other than the current ones.
 func (h *Hasher) Verify(ctx context.Context, password, encoded string) (ok, upgrade bool, err error) {
+	password = NormalizePassword(password)
 	p, salt, want, perr := parse(encoded)
 	if perr != nil {
 		// A damaged hash can never match. The time is still spent, so the

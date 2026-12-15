@@ -2,6 +2,8 @@ package database
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"log/slog"
 	"net/url"
 	"os"
@@ -10,27 +12,46 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestMigrate needs an empty database and a superuser connection in
-// BLACKTRAIL_TEST_DATABASE_URL.
+// TestMigrate needs a superuser connection in BLACKTRAIL_TEST_DATABASE_URL. It
+// works in a database and a role of its own, made for the test and removed
+// after it, so it can run again on the same server.
 func TestMigrate(t *testing.T) {
-	ownerURL := os.Getenv("BLACKTRAIL_TEST_DATABASE_URL")
-	if ownerURL == "" {
+	super := os.Getenv("BLACKTRAIL_TEST_DATABASE_URL")
+	if super == "" {
 		t.Skip("BLACKTRAIL_TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
 	log := slog.New(slog.DiscardHandler)
 
-	owner, err := pgx.Connect(ctx, ownerURL)
+	raw := make([]byte, 4)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	dbName, role := "bt_migrate_"+hex.EncodeToString(raw), "bt_migrate_app_"+hex.EncodeToString(raw)
+
+	admin, err := pgx.Connect(ctx, super)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer owner.Close(ctx)
-	if _, err := owner.Exec(ctx, "CREATE ROLE blacktrail_app_test LOGIN PASSWORD 'app'"); err != nil {
+	for _, q := range []string{"CREATE DATABASE " + dbName, "CREATE ROLE " + role + " LOGIN PASSWORD 'app'"} {
+		if _, err := admin.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)")
+		_, _ = admin.Exec(ctx, "DROP ROLE IF EXISTS "+role)
+		admin.Close(ctx)
+	})
+	su, err := url.Parse(super)
+	if err != nil {
 		t.Fatal(err)
 	}
+	su.Path = "/" + dbName
+	ownerURL := su.String()
 
 	for run := range 2 { // the second run must be a no-op
-		if err := Migrate(ctx, ownerURL, "blacktrail_app_test", log); err != nil {
+		if err := Migrate(ctx, ownerURL, role, log); err != nil {
 			t.Fatalf("run %d: %v", run, err)
 		}
 	}
@@ -39,7 +60,7 @@ func TestMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.User = url.UserPassword("blacktrail_app_test", "app")
+	u.User = url.UserPassword(role, "app")
 	app, err := pgx.Connect(ctx, u.String())
 	if err != nil {
 		t.Fatal(err)

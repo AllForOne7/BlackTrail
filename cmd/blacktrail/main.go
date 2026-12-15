@@ -3,6 +3,7 @@
 //	blacktrail serve        start the web server
 //	blacktrail migrate      apply the schema migrations
 //	blacktrail healthcheck  exit 0 when the local server answers
+//	blacktrail admin ...    create an administrator or reset a password
 package main
 
 import (
@@ -37,8 +38,8 @@ func main() {
 }
 
 func run(args []string, log *slog.Logger) error {
-	if len(args) != 1 {
-		return errors.New("usage: blacktrail serve|migrate|healthcheck")
+	if len(args) == 0 {
+		return errors.New("usage: blacktrail serve|migrate|healthcheck|admin")
 	}
 	// The health check runs inside the container and needs only the port.
 	if args[0] == "healthcheck" {
@@ -51,11 +52,16 @@ func run(args []string, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if args[0] != "admin" && len(args) != 1 {
+		return errors.New("usage: blacktrail serve|migrate|healthcheck|admin")
+	}
 	switch args[0] {
 	case "serve":
 		return serve(ctx, cfg, log)
 	case "migrate":
 		return migrate(ctx, cfg, log)
+	case "admin":
+		return admin(ctx, cfg, log, args[1:])
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -117,6 +123,22 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// admin opens the database for one command and runs it.
+func admin(ctx context.Context, cfg config.Config, log *slog.Logger, args []string) error {
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database pool: %w", err)
+	}
+	defer pool.Close()
+	// One hash at a time is enough for a person at a keyboard.
+	cfg.HashConcurrency = 1
+	svc, err := newAccounts(cfg, pool, log)
+	if err != nil {
+		return err
+	}
+	return runAdmin(ctx, svc, os.Stdout, args)
 }
 
 // newAccounts assembles the sign-in code. Hashing is the costliest thing the

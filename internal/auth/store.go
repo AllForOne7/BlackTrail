@@ -43,6 +43,13 @@ type SessionInfo struct {
 	ExpiresAt   time.Time
 }
 
+// Profile is what a person can set about themselves.
+type Profile struct {
+	Lang  string // "en", "uk" or "" for the browser's choice
+	Theme string // "light", "dark" or "" for the system's choice
+	About string // up to 300 characters, shown on the public profile
+}
+
 // Store is what the service needs from the database. Every method that changes
 // more than one row does it in one transaction.
 type Store interface {
@@ -72,6 +79,17 @@ type Store interface {
 	ChangePassword(ctx context.Context, userID int64, oldHash, newHash string, keep []byte, now time.Time) (bool, error)
 	// RotateHash replaces oldHash by newHash if nothing changed in the meantime.
 	RotateHash(ctx context.Context, userID int64, oldHash, newHash string, now time.Time) error
+	// ProfileByID reads the profile settings.
+	ProfileByID(ctx context.Context, id int64) (Profile, error)
+	// UpdateProfile saves them.
+	UpdateProfile(ctx context.Context, id int64, p Profile, now time.Time) error
+	// CreateStaff adds an account with a temporary password, to be changed at
+	// the first sign-in, and records who did it. ErrHandleTaken when it exists.
+	CreateStaff(ctx context.Context, handle, passwordHash, role, actor string) (User, error)
+	// SetTemporaryPassword replaces the password, demands a change at the next
+	// sign-in, removes every session and records who did it. ErrNotFound when
+	// there is no such account.
+	SetTemporaryPassword(ctx context.Context, userID int64, passwordHash, actor string, now time.Time) error
 	// DeleteStaleSessions removes sessions that have expired or have been idle longer than maxIdle.
 	DeleteStaleSessions(ctx context.Context, now time.Time, maxIdle time.Duration) (int64, error)
 }

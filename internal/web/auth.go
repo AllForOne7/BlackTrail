@@ -194,7 +194,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 
 func isPasswordProblem(err error) bool {
 	return errors.Is(err, auth.ErrPasswordTooShort) || errors.Is(err, auth.ErrPasswordTooLong) ||
-		errors.Is(err, auth.ErrPasswordInvalid) || errors.Is(err, auth.ErrPasswordIsHandle)
+		errors.Is(err, auth.ErrPasswordInvalid) || errors.Is(err, auth.ErrPasswordIsHandle) ||
+		errors.Is(err, auth.ErrPasswordCommon)
 }
 
 func passwordProblem(err error) string {
@@ -205,6 +206,8 @@ func passwordProblem(err error) string {
 		return "err.password.long"
 	case errors.Is(err, auth.ErrPasswordIsHandle):
 		return "err.password.same"
+	case errors.Is(err, auth.ErrPasswordCommon):
+		return "err.password.common"
 	default:
 		return "err.password.chars"
 	}

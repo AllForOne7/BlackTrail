@@ -15,13 +15,14 @@ type fakeStore struct {
 	users    map[int64]*fakeUser
 	sessions map[string]*fakeSession
 
+	audit   []string
 	lookups int // AccountByHandle calls
 	touches int
 }
 
 type fakeUser struct {
 	Account
-	lang, theme string
+	lang, theme, about string
 }
 
 type fakeSession struct {
@@ -213,4 +214,53 @@ func (f *fakeStore) set(handle string, change func(*fakeUser)) {
 			change(u)
 		}
 	}
+}
+
+func (f *fakeStore) ProfileByID(_ context.Context, id int64) (Profile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u := f.users[id]
+	if u == nil {
+		return Profile{}, ErrNotFound
+	}
+	return Profile{Lang: u.lang, Theme: u.theme, About: u.about}, nil
+}
+
+func (f *fakeStore) UpdateProfile(_ context.Context, id int64, p Profile, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u := f.users[id]
+	if u == nil {
+		return ErrNotFound
+	}
+	u.lang, u.theme, u.about = p.Lang, p.Theme, p.About
+	return nil
+}
+
+func (f *fakeStore) CreateStaff(_ context.Context, handle, hash, role, actor string) (User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, u := range f.users {
+		if strings.EqualFold(u.Handle, handle) {
+			return User{}, ErrHandleTaken
+		}
+	}
+	f.nextID++
+	u := &fakeUser{Account: Account{User: User{ID: f.nextID, Handle: handle, Role: role, Active: true, MustChange: true}, PasswordHash: hash}}
+	f.users[u.ID] = u
+	f.audit = append(f.audit, actor+" user.create "+handle)
+	return u.User, nil
+}
+
+func (f *fakeStore) SetTemporaryPassword(_ context.Context, id int64, hash, actor string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u := f.users[id]
+	if u == nil {
+		return ErrNotFound
+	}
+	u.PasswordHash, u.MustChange = hash, true
+	f.dropUser(id, nil)
+	f.audit = append(f.audit, actor+" user.password_reset "+u.Handle)
+	return nil
 }

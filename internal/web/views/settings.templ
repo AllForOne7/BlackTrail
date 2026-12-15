@@ -1,0 +1,155 @@
+package views
+
+// SettingsForm is what the settings page shows.
+type SettingsForm struct {
+	Lang, Theme, About string
+	Errors             map[string]string // field name to text key
+	Banner, Kind       string            // text key and "ok", "warn" or "err"
+	Seconds            int
+}
+
+// PasswordForm is what the password page shows.
+type PasswordForm struct {
+	Errors       map[string]string
+	Banner, Kind string
+	Seconds      int
+	Forced       bool // an administrator gave a temporary password
+}
+
+// Settings is the page with language, theme and the profile text.
+templ Settings(p Page, f SettingsForm) {
+	@layout(p, p.T("settings.title")) {
+		<section class="stack settings">
+			<h1>{ p.T("settings.title") }</h1>
+			@notice(p, f.Banner, f.Kind, f.Seconds)
+			<form method="post" action="/me/settings" class="card stack" novalidate data-once>
+				<div class="field">
+					<label for="lang">{ p.T("settings.lang") }</label>
+					<select class="input" id="lang" name="lang">
+						@option("", p.T("settings.auto"), f.Lang)
+						@option("uk", "Українська", f.Lang)
+						@option("en", "English", f.Lang)
+					</select>
+					if f.Errors["lang"] != "" {
+						<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["lang"]) }</p>
+					}
+				</div>
+				<div class="field">
+					<label for="theme">{ p.T("settings.theme") }</label>
+					<select class="input" id="theme" name="theme">
+						@option("", p.T("settings.auto"), f.Theme)
+						@option("light", p.T("theme.light"), f.Theme)
+						@option("dark", p.T("theme.dark"), f.Theme)
+					</select>
+					if f.Errors["theme"] != "" {
+						<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["theme"]) }</p>
+					}
+				</div>
+				<div class="field">
+					<label for="about">{ p.T("settings.about") }</label>
+					<textarea
+						class="input"
+						id="about"
+						name="about"
+						rows="4"
+						maxlength="300"
+						if f.Errors["about"] != "" {
+							aria-invalid="true"
+							aria-describedby="about-e"
+						}
+						if f.Errors["about"] == "" {
+							aria-describedby="about-h"
+						}
+					>{ f.About }</textarea>
+					if f.Errors["about"] == "" {
+						<p class="help" id="about-h">{ p.T("settings.about.help") }</p>
+					} else {
+						<p class="error" id="about-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["about"]) }</p>
+					}
+				</div>
+				<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("settings.save") }</button>
+			</form>
+			<p><a href="/me/password">{ p.T("settings.password") }</a></p>
+		</section>
+	}
+}
+
+// PasswordPage changes the password.
+templ PasswordPage(p Page, f PasswordForm) {
+	@layout(p, p.T("password.title")) {
+		<div class="auth">
+			<div class="card auth-card stack">
+				<h1>{ p.T("password.title") }</h1>
+				if f.Forced {
+					<p class="alert alert-warn" role="status"><span class="warn" aria-hidden="true">!</span><span>{ p.T("password.forced") }</span></p>
+				}
+				@notice(p, f.Banner, f.Kind, f.Seconds)
+				<form method="post" action="/me/password" class="stack" novalidate data-once>
+					<div class="field">
+						<label for="current">{ p.T("password.current") }</label>
+						<input
+							class="input"
+							id="current"
+							name="current"
+							type="password"
+							autocomplete="current-password"
+							required
+							if f.Errors["current"] != "" {
+								aria-invalid="true"
+								aria-describedby="current-e"
+							}
+						/>
+						if f.Errors["current"] != "" {
+							<p class="error" id="current-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["current"]) }</p>
+						}
+					</div>
+					<div class="field">
+						<label for="new">{ p.T("password.new") }</label>
+						<input
+							class="input"
+							id="new"
+							name="new"
+							type="password"
+							autocomplete="new-password"
+							required
+							if f.Errors["new"] != "" {
+								aria-invalid="true"
+								aria-describedby="new-e"
+							}
+							if f.Errors["new"] == "" {
+								aria-describedby="new-h"
+							}
+						/>
+						if f.Errors["new"] == "" {
+							<p class="help" id="new-h">{ p.T("auth.password.help") }</p>
+						} else {
+							<p class="error" id="new-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["new"]) }</p>
+						}
+					</div>
+					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("password.busy") }>{ p.T("password.submit") }</button>
+				</form>
+				if !f.Forced {
+					<p class="small"><a href="/me/settings">{ p.T("password.back") }</a></p>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ option(value, label, selected string) {
+	<option value={ value } selected?={ value == selected }>{ label }</option>
+}
+
+// notice is the message above a form: a saved change, a limit, or a failure.
+templ notice(p Page, key, kind string, seconds int) {
+	if key != "" {
+		<p class={ "alert", "alert-" + kind } role={ noticeRole(kind) }>
+			<span class={ kind } aria-hidden="true">{ noticeMark(kind) }</span>
+			if seconds > 0 {
+				<span>{ p.Tf(key, seconds) }</span>
+			} else {
+				<span>{ p.T(key) }</span>
+			}
+		</p>
+	}
+}

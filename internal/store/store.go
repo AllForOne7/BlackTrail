@@ -171,3 +171,76 @@ func (s *Store) RotateHash(ctx context.Context, userID int64, oldHash, newHash s
 func (s *Store) DeleteStaleSessions(ctx context.Context, now time.Time, maxIdle time.Duration) (int64, error) {
 	return s.q.DeleteStaleSessions(ctx, dbq.DeleteStaleSessionsParams{Now: now, IdleBefore: now.Add(-maxIdle)})
 }
+
+func (s *Store) ProfileByID(ctx context.Context, id int64) (auth.Profile, error) {
+	row, err := s.q.ProfileByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.Profile{}, auth.ErrNotFound
+	}
+	if err != nil {
+		return auth.Profile{}, fmt.Errorf("reading a profile: %w", err)
+	}
+	return auth.Profile{Lang: row.Lang, Theme: row.Theme, About: row.About}, nil
+}
+
+func (s *Store) UpdateProfile(ctx context.Context, id int64, p auth.Profile, now time.Time) error {
+	n, err := s.q.UpdateProfile(ctx, dbq.UpdateProfileParams{ID: id, Lang: p.Lang, Theme: p.Theme, About: p.About, Now: now})
+	if err != nil {
+		return fmt.Errorf("saving a profile: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrNotFound
+	}
+	return nil
+}
+
+// CreateStaff adds an account with a temporary password and writes the audit
+// entry in the same transaction: either both exist or neither.
+func (s *Store) CreateStaff(ctx context.Context, handle, passwordHash, role, actor string) (auth.User, error) {
+	var user auth.User
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		row, err := q.InsertStaff(ctx, dbq.InsertStaffParams{Handle: handle, PasswordHash: passwordHash, Role: role})
+		if err != nil {
+			return err
+		}
+		user = auth.User{ID: row.ID, Handle: row.Handle, Role: row.Role, Active: row.Active,
+			MustChange: row.MustChangePassword, CreatedAt: row.CreatedAt}
+		return q.InsertAudit(ctx, dbq.InsertAuditParams{
+			ActorHandle: actor, Action: "user.create", TargetType: "user", TargetID: row.ID,
+			Details: []byte(`{"role":"` + role + `"}`)})
+	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "users_handle_key" {
+		return auth.User{}, auth.ErrHandleTaken
+	}
+	if err != nil {
+		return auth.User{}, fmt.Errorf("creating an account: %w", err)
+	}
+	return user, nil
+}
+
+// SetTemporaryPassword replaces the password, demands a change at the next
+// sign-in, ends every session and writes the audit entry, in one transaction.
+func (s *Store) SetTemporaryPassword(ctx context.Context, userID int64, passwordHash, actor string, now time.Time) error {
+	err := s.inTx(ctx, func(q *dbq.Queries) error {
+		n, err := q.SetTemporaryPassword(ctx, dbq.SetTemporaryPasswordParams{ID: userID, PasswordHash: passwordHash, Now: now})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return auth.ErrNotFound
+		}
+		if err := q.EndUserSessions(ctx, userID); err != nil {
+			return err
+		}
+		return q.InsertAudit(ctx, dbq.InsertAuditParams{
+			ActorHandle: actor, Action: "user.password_reset", TargetType: "user", TargetID: userID, Details: []byte(`{}`)})
+	})
+	if errors.Is(err, auth.ErrNotFound) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("resetting a password: %w", err)
+	}
+	return nil
+}

@@ -66,6 +66,7 @@ goto wait_site
 echo.
 echo BlackTrail is running: http://localhost:8000
 echo To stop it, run Stop.bat
+echo First administrator:  docker compose run --rm api admin create YourHandle
 if not defined BT_NO_BROWSER start "" "http://localhost:8000"
 ping -n 4 127.0.0.1 >nul
 exit /b 0

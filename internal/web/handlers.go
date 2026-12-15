@@ -42,21 +42,51 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 }
 
 // preferences stores the language or the theme and returns to the same page.
+// For a signed-in person it also saves them in the profile, which comes first.
 func (s *server) preferences(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if lang := r.PostFormValue("lang"); lang == "en" || lang == "uk" {
+	lang := r.PostFormValue("lang")
+	theme := r.PostFormValue("theme")
+	if lang == "en" || lang == "uk" {
 		s.setPreference(w, langCookie, lang)
+	} else {
+		lang = ""
 	}
-	switch theme := r.PostFormValue("theme"); theme {
+	switch theme {
 	case "light", "dark":
 		s.setPreference(w, themeCookie, theme)
 	case "system":
 		http.SetCookie(w, &http.Cookie{Name: themeCookie, Path: "/", MaxAge: -1})
+		theme = ""
+	default:
+		theme = "keep"
+	}
+	if id := identity(r); id != nil && (lang != "" || theme != "keep") {
+		s.saveChoice(r, id.ID, lang, theme)
 	}
 	http.Redirect(w, r, localPath(r.PostFormValue("next")), http.StatusSeeOther)
+}
+
+// saveChoice changes the language and the theme in the profile and leaves the
+// rest of it alone. lang "" and theme "keep" mean no change. A failure is only
+// logged: the cookie already holds the choice.
+func (s *server) saveChoice(r *http.Request, userID int64, lang, theme string) {
+	prof, err := s.Auth.Profile(r.Context(), userID)
+	if err == nil {
+		if lang != "" {
+			prof.Lang = lang
+		}
+		if theme != "keep" {
+			prof.Theme = theme
+		}
+		err = s.Auth.SaveProfile(r.Context(), userID, prof)
+	}
+	if err != nil {
+		s.Log.Warn("saving the language or theme", "error", err, "request", requestID(r))
+	}
 }
 
 func (s *server) setPreference(w http.ResponseWriter, name, value string) {
@@ -81,17 +111,24 @@ func localPath(next string) string {
 // page collects what every template needs.
 func (s *server) page(r *http.Request) views.Page {
 	p := views.Page{Lang: language(r), Path: localPath(r.URL.RequestURI())}
-	if id := identity(r); id != nil {
-		p.User = &views.User{Handle: id.Handle, Role: id.Role}
-	}
 	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
 		p.Theme = c.Value
+	}
+	if id := identity(r); id != nil {
+		p.User = &views.User{Handle: id.Handle, Role: id.Role}
+		// The profile comes first, then the cookie, then the browser.
+		if id.Lang != "" {
+			p.Lang = id.Lang
+		}
+		if id.Theme != "" {
+			p.Theme = id.Theme
+		}
 	}
 	return p
 }
 
-// language follows the spec: the cookie, then the browser. The profile setting
-// joins in front of both once there are accounts.
+// language is the choice without a profile: the cookie, then the browser. A
+// signed-in person's profile is applied over it in page.
 func language(r *http.Request) string {
 	if c, err := r.Cookie(langCookie); err == nil && (c.Value == "en" || c.Value == "uk") {
 		return c.Value

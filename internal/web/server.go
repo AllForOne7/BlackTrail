@@ -93,6 +93,10 @@ func (s *server) routes() []route {
 		{"POST", "/logout", public, s.logout},
 		{"GET", "/forgot", public, s.forgot},
 		{"GET", "/me", student, s.me},
+		{"GET", "/me/settings", student, s.settingsForm},
+		{"POST", "/me/settings", student, s.settingsSave},
+		{"GET", passwordPath, student, s.passwordForm},
+		{"POST", passwordPath, student, s.passwordSave},
 		{"GET", "/healthz", open, s.healthz},
 		{"GET", "/readyz", open, s.readyz},
 		{"GET", "/static/*", open, func(w http.ResponseWriter, r *http.Request) {

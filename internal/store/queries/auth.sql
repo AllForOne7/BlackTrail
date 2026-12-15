@@ -77,3 +77,29 @@ WHERE id = @id AND password_hash = @old_hash;
 
 -- name: DeleteStaleSessions :execrows
 DELETE FROM sessions WHERE expires_at <= @now OR last_seen_at < @idle_before;
+
+-- name: ProfileByID :one
+SELECT coalesce(lang, '')::text AS lang, coalesce(theme, '')::text AS theme, about
+FROM users
+WHERE id = @id;
+
+-- name: UpdateProfile :execrows
+-- An empty language or theme means "no choice": NULL, so the cookie or the system decides.
+UPDATE users
+SET lang = nullif(@lang::text, ''), theme = nullif(@theme::text, ''), about = @about, updated_at = @now
+WHERE id = @id;
+
+-- name: InsertStaff :one
+-- Made from the command line only. The first password must be changed at once.
+INSERT INTO users (handle, password_hash, role, must_change_password)
+VALUES (@handle, @password_hash, @role, true)
+RETURNING id, handle, role, active, must_change_password, created_at;
+
+-- name: SetTemporaryPassword :execrows
+UPDATE users
+SET password_hash = @password_hash, must_change_password = true, updated_at = @now
+WHERE id = @id;
+
+-- name: InsertAudit :exec
+INSERT INTO audit_log (actor_handle, action, target_type, target_id, details)
+VALUES (@actor_handle, @action, @target_type, @target_id::bigint, @details::jsonb);

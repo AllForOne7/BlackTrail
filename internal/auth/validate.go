@@ -23,6 +23,8 @@ var (
 	ErrPasswordTooLong  = errors.New("password is too long")
 	ErrPasswordInvalid  = errors.New("password has characters that are not allowed")
 	ErrPasswordIsHandle = errors.New("password must differ from the handle")
+	ErrPasswordCommon   = errors.New("password is too common")
+	ErrPasswordSame     = errors.New("the new password must differ from the current one")
 )
 
 // handlePattern repeats the CHECK constraint of the users table.
@@ -31,19 +33,23 @@ var handlePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,32}$`)
 // ValidHandle reports whether s may be a handle.
 func ValidHandle(s string) bool { return handlePattern.MatchString(s) }
 
-// CheckPassword applies the password rules. handle may be empty.
+// CheckPassword applies the password rules to the password as it will be
+// hashed, that is after NormalizePassword. handle may be empty.
 func CheckPassword(handle, password string) error {
 	if !utf8.ValidString(password) || strings.ContainsRune(password, 0) {
 		return ErrPasswordInvalid
 	}
+	password = NormalizePassword(password)
 	n := utf8.RuneCountInString(password)
 	switch {
 	case n < MinPasswordLen:
 		return ErrPasswordTooShort
 	case n > MaxPasswordLen:
 		return ErrPasswordTooLong
-	case handle != "" && strings.EqualFold(handle, password):
+	case handle != "" && (strings.EqualFold(handle, password) || leansOnHandle(handle, strings.ToLower(password))):
 		return ErrPasswordIsHandle
+	case isCommon(password):
+		return ErrPasswordCommon
 	}
 	return nil
 }

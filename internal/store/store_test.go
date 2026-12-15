@@ -539,3 +539,129 @@ func TestApplicationRole(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw); err != nil {
+		t.Fatal(err)
+	}
+	acc, _ := f.store.AccountByHandle(ctx, "Olena")
+	got, err := f.svc.Profile(ctx, acc.ID)
+	if err != nil || got != (auth.Profile{}) {
+		t.Fatalf("a new account has an empty profile: %+v %v", got, err)
+	}
+	want := auth.Profile{Lang: "en", Theme: "dark", About: "line one\nline two — я"}
+	if err := f.svc.SaveProfile(ctx, acc.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = f.svc.Profile(ctx, acc.ID); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	// Empty choices are stored as NULL, so that the cookie or the system decides again.
+	if err := f.svc.SaveProfile(ctx, acc.ID, auth.Profile{About: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM users WHERE lang IS NULL AND theme IS NULL AND about = 'x'"); n != 1 {
+		t.Fatal("empty language and theme must be NULL")
+	}
+	// The database refuses what the service would have refused.
+	if err := f.store.UpdateProfile(ctx, acc.ID, auth.Profile{About: strings.Repeat("я", 301)}, time.Now()); err == nil {
+		t.Fatal("the CHECK on about must hold")
+	}
+	if err := f.store.UpdateProfile(ctx, acc.ID, auth.Profile{Lang: "de"}, time.Now()); err == nil {
+		t.Fatal("the CHECK on lang must hold")
+	}
+	if err := f.store.UpdateProfile(ctx, 999999, auth.Profile{}, time.Now()); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
+	}
+}
+
+func TestCreateStaffAndReset(t *testing.T) {
+	f := newFixture(t)
+	temp, err := f.svc.CreateStaff(ctx, "Boss", "admin", "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM users WHERE lower(handle) = 'boss' AND role = 'admin' AND must_change_password AND active"); n != 1 {
+		t.Fatal("the administrator must exist and be told to change the password")
+	}
+	if n := f.count(t, "SELECT count(*) FROM audit_log WHERE actor_handle = 'cli' AND action = 'user.create' AND target_type = 'user' AND details->>'role' = 'admin'"); n != 1 {
+		t.Fatal("creating an administrator must be recorded")
+	}
+	if _, err := f.svc.CreateStaff(ctx, "BOSS", "admin", "cli"); !errors.Is(err, auth.ErrHandleTaken) {
+		t.Fatalf("the same handle in other letters: %v", err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM audit_log"); n != 1 {
+		t.Fatal("a failed creation must leave no audit entry")
+	}
+
+	sess, _, err := f.svc.Login(ctx, addr, "boss", temp, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := f.svc.Authenticate(ctx, sess.Token)
+	if err != nil || !id.MustChange || id.Role != "admin" {
+		t.Fatalf("%+v %v", id, err)
+	}
+	if err := f.svc.ChangePassword(ctx, id.ID, sess.Token, temp, "my own long passphrase"); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM users WHERE handle = 'Boss' AND NOT must_change_password"); n != 1 {
+		t.Fatal("changing the password must clear the demand")
+	}
+
+	// A reset ends every session, demands a change and is recorded.
+	next, err := f.svc.ResetPassword(ctx, "boss", "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Authenticate(ctx, sess.Token); !errors.Is(err, auth.ErrNoSession) {
+		t.Fatal("the session must be gone after a reset")
+	}
+	if _, _, err := f.svc.Login(ctx, addr, "boss", "my own long passphrase", ""); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("the old password must stop working: %v", err)
+	}
+	if _, _, err := f.svc.Login(ctx, addr, "boss", next, ""); err != nil {
+		t.Fatalf("the new temporary password must work: %v", err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM audit_log WHERE action = 'user.password_reset' AND actor_handle = 'cli'"); n != 1 {
+		t.Fatal("a reset must be recorded")
+	}
+	if _, err := f.svc.ResetPassword(ctx, "nobody", "cli"); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
+	}
+	// Nothing readable is left in the audit log.
+	if n := f.count(t, "SELECT count(*) FROM audit_log WHERE details::text LIKE '%' || $1 || '%'", temp); n != 0 {
+		t.Fatal("a password reached the audit log")
+	}
+}
+
+// Two resets at once must not leave an account with a password nobody was told.
+func TestResetKeepsAnAccountUsable(t *testing.T) {
+	f := newFixture(t)
+	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan string, 4)
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if p, err := f.svc.ResetPassword(ctx, "olena", "cli"); err == nil {
+				results <- p
+			}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	ok := 0
+	for p := range results {
+		if _, _, err := f.svc.Login(ctx, addr, "olena", p, ""); err == nil {
+			ok++
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("exactly the password of the last reset must work, %d did", ok)
+	}
+}

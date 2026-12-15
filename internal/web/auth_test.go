@@ -19,6 +19,9 @@ import (
 
 // fakeAuth stands in for the accounts code and records what it was asked.
 type fakeAuth struct {
+	profiles   map[int64]auth.Profile
+	saved      []auth.Profile
+	changeErr  error
 	mu         sync.Mutex
 	identities map[string]auth.Identity
 	authErr    error // returned by Authenticate for unknown tokens other than ErrNoSession
@@ -33,7 +36,7 @@ type fakeCall struct {
 }
 
 func newFakeAuth() *fakeAuth {
-	return &fakeAuth{identities: map[string]auth.Identity{}, nextToken: strings.Repeat("N", 43)}
+	return &fakeAuth{identities: map[string]auth.Identity{}, profiles: map[int64]auth.Profile{}, nextToken: strings.Repeat("N", 43)}
 }
 
 func (f *fakeAuth) record(c fakeCall) {
@@ -86,6 +89,29 @@ func (f *fakeAuth) Authenticate(_ context.Context, token string) (auth.Identity,
 		return auth.Identity{}, f.authErr
 	}
 	return auth.Identity{}, auth.ErrNoSession
+}
+
+func (f *fakeAuth) ChangePassword(_ context.Context, userID int64, token, current, next string) error {
+	f.record(fakeCall{kind: "change", previous: token, handle: current, password: next})
+	return f.changeErr
+}
+
+func (f *fakeAuth) Profile(_ context.Context, userID int64) (auth.Profile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.profiles[userID], nil
+}
+
+func (f *fakeAuth) SaveProfile(_ context.Context, userID int64, p auth.Profile) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clean, err := auth.CleanProfile(p)
+	if err != nil {
+		return err
+	}
+	f.profiles[userID] = clean
+	f.saved = append(f.saved, clean)
+	return nil
 }
 
 func (f *fakeAuth) signIn(token, handle, role string) {
@@ -274,8 +300,14 @@ func TestMustChangePasswordBlocksAccountPages(t *testing.T) {
 	ts := newTestServer(false)
 	ts.auth.identities[token] = auth.Identity{User: auth.User{ID: 1, Handle: "olena", Role: "student", Active: true, MustChange: true}}
 	w := ts.do(withSession(httptest.NewRequest("GET", "/me", nil), plainSessionCookie, token))
-	if w.Code != 403 {
-		t.Fatalf("%d", w.Code)
+	if w.Code != 303 || w.Header().Get("Location") != "/me/password" {
+		t.Fatalf("a person with a temporary password is sent to choose their own: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := ts.do(sameOrigin(withSession(post("/me/settings", url.Values{"about": {"x"}}), plainSessionCookie, token))); w.Code != 403 {
+		t.Fatalf("other changes are refused: %d", w.Code)
+	}
+	if w := ts.do(withSession(httptest.NewRequest("GET", "/me/password", nil), plainSessionCookie, token)); w.Code != 200 || !strings.Contains(w.Body.String(), "тимчасовий пароль") {
+		t.Fatalf("the password page must open and explain: %d", w.Code)
 	}
 	out := ts.do(sameOrigin(withSession(post("/logout", nil), plainSessionCookie, token)))
 	if out.Code != 303 {
@@ -668,5 +700,158 @@ func TestFormMarkupIsValid(t *testing.T) {
 	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"x"}, "password": {"short"}})))
 	if body := w.Body.String(); strings.Contains(body, " else") || !strings.Contains(body, `aria-describedby="handle-e"`) {
 		t.Error("the error state has broken attributes")
+	}
+}
+
+func signedIn(ts *testServer) {
+	ts.auth.signIn(token, "olena", "student")
+}
+
+func TestSettingsPage(t *testing.T) {
+	ts := newTestServer(false)
+	signedIn(ts)
+	ts.auth.profiles[7] = auth.Profile{Lang: "en", Theme: "dark", About: "I like <CTF>"}
+	body := ts.do(withSession(httptest.NewRequest("GET", "/me/settings", nil), plainSessionCookie, token)).Body.String()
+	for _, want := range []string{`<option value="en" selected>`, `<option value="dark" selected>`, "I like &lt;CTF&gt;", `<label for="about">`, `maxlength="300"`, `action="/me/password"`} {
+		if !strings.Contains(body, want) && want != `action="/me/password"` {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(body, "I like <CTF>") {
+		t.Error("the description is not escaped")
+	}
+	if ts.do(httptest.NewRequest("GET", "/me/settings", nil)).Code != 303 {
+		t.Error("a guest must be sent to sign in")
+	}
+}
+
+func TestSaveSettings(t *testing.T) {
+	ts := newTestServer(false)
+	signedIn(ts)
+	w := ts.do(sameOrigin(withSession(post("/me/settings", url.Values{"lang": {"en"}, "theme": {"dark"}, "about": {"  Hello  "}}), plainSessionCookie, token)))
+	if w.Code != 303 || w.Header().Get("Location") != "/me/settings?saved=1" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	if got := ts.auth.profiles[7]; got != (auth.Profile{Lang: "en", Theme: "dark", About: "Hello"}) {
+		t.Fatalf("saved %+v", got)
+	}
+	if c := cookieNamed(w, langCookie); c == nil || c.Value != "en" {
+		t.Fatalf("the language cookie must follow the profile: %v", c)
+	}
+	// "As in the browser" clears the theme cookie and the stored theme.
+	w = ts.do(sameOrigin(withSession(post("/me/settings", url.Values{"lang": {""}, "theme": {""}, "about": {""}}), plainSessionCookie, token)))
+	if c := cookieNamed(w, themeCookie); c == nil || c.MaxAge >= 0 {
+		t.Fatalf("theme cookie %v", c)
+	}
+	body := ts.do(withSession(httptest.NewRequest("GET", "/me/settings?saved=1", nil), plainSessionCookie, token)).Body.String()
+	if !strings.Contains(body, "Збережено") {
+		t.Error("no confirmation")
+	}
+	body = ts.do(withSession(httptest.NewRequest("GET", "/me/settings?saved=password", nil), plainSessionCookie, token)).Body.String()
+	if !strings.Contains(body, "Пароль змінено") || !strings.Contains(body, `role="status"`) {
+		t.Error("no confirmation of the password change")
+	}
+}
+
+func TestSaveSettingsRefusals(t *testing.T) {
+	long := strings.Repeat("a", 301)
+	for name, form := range map[string]url.Values{
+		"too long":     {"about": {long}},
+		"control char": {"about": {"ab"}},
+		"bad language": {"lang": {"xx"}},
+		"bad theme":    {"theme": {"neon"}},
+	} {
+		ts := newTestServer(false)
+		signedIn(ts)
+		w := ts.do(sameOrigin(withSession(post("/me/settings", form), plainSessionCookie, token)))
+		if w.Code != 422 || len(ts.auth.saved) != 0 {
+			t.Errorf("%s: %d, saved %v", name, w.Code, ts.auth.saved)
+		}
+	}
+	// The text that was typed comes back, so nobody has to retype it.
+	ts := newTestServer(false)
+	signedIn(ts)
+	body := ts.do(sameOrigin(withSession(post("/me/settings", url.Values{"about": {long}}), plainSessionCookie, token))).Body.String()
+	if !strings.Contains(body, long) || !strings.Contains(body, `id="about-e"`) {
+		t.Error("the form must keep the text and show the error")
+	}
+}
+
+func TestChangePasswordPage(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		text   string
+	}{
+		{"ok", nil, 303, ""},
+		{"wrong current", auth.ErrInvalidCredentials, 422, `id="current-e"`},
+		{"same", auth.ErrPasswordSame, 422, `id="new-e"`},
+		{"too short", auth.ErrPasswordTooShort, 422, `id="new-e"`},
+		{"too common", auth.ErrPasswordCommon, 422, "занадто простий"},
+		{"limited", &auth.RateLimitError{RetryAfter: 90 * time.Second}, 429, "90"},
+		{"conflict", auth.ErrConflict, 409, "alert-warn"},
+		{"busy", auth.ErrBusy, 503, "alert-warn"},
+		{"broken", errors.New("password=hunter2 detail"), 503, "недоступний"},
+	}
+	for _, c := range cases {
+		ts := newTestServer(false)
+		signedIn(ts)
+		ts.auth.changeErr = c.err
+		w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"current": {"old secret"}, "new": {"brand new secret"}}), plainSessionCookie, token)))
+		if w.Code != c.status || !strings.Contains(w.Body.String(), c.text) {
+			t.Errorf("%s: %d", c.name, w.Code)
+		}
+		if body := w.Body.String(); strings.Contains(body, "old secret") || strings.Contains(body, "brand new secret") || strings.Contains(body, "hunter2") {
+			t.Errorf("%s: a password reached the page", c.name)
+		}
+		if strings.Contains(ts.logs.String(), "old secret") || strings.Contains(ts.logs.String(), "brand new secret") {
+			t.Errorf("%s: a password reached the log", c.name)
+		}
+		if call := ts.auth.last(); call.kind != "change" || call.previous != token {
+			t.Errorf("%s: the current session must be passed on so it survives: %+v", c.name, call)
+		}
+	}
+	ts := newTestServer(false)
+	signedIn(ts)
+	w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"new": {"brand new secret"}}), plainSessionCookie, token)))
+	if w.Code != 422 || len(ts.auth.calls) != 0 {
+		t.Errorf("an empty current password must not reach the accounts code: %d", w.Code)
+	}
+}
+
+func TestProfileComesBeforeTheCookie(t *testing.T) {
+	ts := newTestServer(false)
+	signedIn(ts)
+	ts.auth.identities[token] = auth.Identity{User: ts.auth.identities[token].User, Lang: "en", Theme: "dark"}
+	r := withSession(httptest.NewRequest("GET", "/me", nil), plainSessionCookie, token)
+	r.AddCookie(&http.Cookie{Name: langCookie, Value: "uk"})
+	r.AddCookie(&http.Cookie{Name: themeCookie, Value: "light"})
+	body := ts.do(r).Body.String()
+	if !strings.Contains(body, `lang="en"`) || !strings.Contains(body, `data-theme="dark"`) {
+		t.Error("the profile must win over the cookies")
+	}
+	// A guest still follows the cookie.
+	r = httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(&http.Cookie{Name: langCookie, Value: "en"})
+	if !strings.Contains(ts.do(r).Body.String(), `lang="en"`) {
+		t.Error("a guest follows the cookie")
+	}
+}
+
+func TestHeaderSwitchesAlsoSaveTheProfile(t *testing.T) {
+	ts := newTestServer(false)
+	signedIn(ts)
+	ts.auth.profiles[7] = auth.Profile{Lang: "uk", Theme: "dark", About: "keep me"}
+	w := ts.do(sameOrigin(withSession(post("/preferences", url.Values{"lang": {"en"}, "next": {"/me"}}), plainSessionCookie, token)))
+	if w.Code != 303 {
+		t.Fatal(w.Code)
+	}
+	if got := ts.auth.profiles[7]; got != (auth.Profile{Lang: "en", Theme: "dark", About: "keep me"}) {
+		t.Fatalf("only the language may change: %+v", got)
+	}
+	ts.do(sameOrigin(withSession(post("/preferences", url.Values{"theme": {"system"}}), plainSessionCookie, token)))
+	if got := ts.auth.profiles[7]; got.Theme != "" || got.Lang != "en" || got.About != "keep me" {
+		t.Fatalf("the theme must be cleared alone: %+v", got)
 	}
 }

@@ -328,6 +328,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, token, curre
 	if err := CheckPassword(acc.Handle, next); err != nil {
 		return err
 	}
+	if NormalizePassword(current) == NormalizePassword(next) {
+		return ErrPasswordSame
+	}
 	fresh, err := s.hasher.Hash(ctx, next)
 	if err != nil {
 		return err

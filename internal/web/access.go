@@ -18,6 +18,9 @@ type Authenticator interface {
 	Login(ctx context.Context, addr netip.Addr, handle, password, previous string) (auth.Session, auth.User, error)
 	Logout(ctx context.Context, token string) error
 	Authenticate(ctx context.Context, token string) (auth.Identity, error)
+	ChangePassword(ctx context.Context, userID int64, token, current, next string) error
+	Profile(ctx context.Context, userID int64) (auth.Profile, error)
+	SaveProfile(ctx context.Context, userID int64, p auth.Profile) error
 }
 
 type identityKey struct{}
@@ -90,7 +93,12 @@ func (s *server) guard(rt route) http.Handler {
 			case roleRank(id.Role) < rt.access:
 				s.render(w, r, http.StatusForbidden, views.Message(s.page(r), "error.forbidden.title", "error.forbidden.text"))
 				return
-			case id.MustChange:
+			case id.MustChange && rt.pattern != passwordPath:
+				// An administrator gave a temporary password: the only way on is to choose one's own.
+				if r.Method == http.MethodGet || r.Method == http.MethodHead {
+					http.Redirect(w, r, passwordPath, http.StatusSeeOther)
+					return
+				}
 				s.render(w, r, http.StatusForbidden, views.Message(s.page(r), "error.mustchange.title", "error.mustchange.text"))
 				return
 			}

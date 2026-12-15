@@ -164,3 +164,19 @@ func BenchmarkDefaultParams(b *testing.B) {
 		}
 	}
 }
+
+// A password typed with another byte sequence for the same letters must still work.
+func TestHashAndVerifyNormalise(t *testing.T) {
+	h, err := NewHasher(testParams, 1, 4, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := h.Hash(context.Background(), "caf\u00e9-au-lait-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, _, err := h.Verify(context.Background(), "cafe\u0301-au-lait-2", hash)
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v: the decomposed form must match", ok, err)
+	}
+}

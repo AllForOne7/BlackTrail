@@ -92,6 +92,33 @@ var Texts = map[string]map[string]string{
 		"error.server.title":      "Щось зламалося в нас",
 		"error.server.text":       "Це помилка з нашого боку. Код запиту:",
 		"error.back":              "На головну",
+		"err.password.common":     "Цей пароль занадто простий: його перебирають першим. Придумайте довшу фразу",
+		"err.password.unchanged":  "Новий пароль має відрізнятися від поточного",
+		"err.password.wrong":      "Поточний пароль невірний",
+		"err.about.long":          "Не більше 300 символів",
+		"err.about.chars":         "Опис містить недопустимі символи",
+		"settings.title":          "Налаштування",
+		"err.invalid":             "Недопустиме значення",
+		"auth.required.password":  "Введіть пароль",
+		"settings.lang":           "Мова інтерфейсу",
+		"settings.theme":          "Тема",
+		"settings.auto":           "Як у браузері чи системі",
+		"settings.about":          "Про себе",
+		"settings.about.help":     "До 300 символів. Це побачать усі на вашому публічному профілі.",
+		"settings.save":           "Зберегти",
+		"settings.busy":           "Зберігаємо…",
+		"settings.saved":          "Збережено.",
+		"settings.password":       "Змінити пароль",
+		"password.title":          "Зміна пароля",
+		"password.current":        "Поточний пароль",
+		"password.new":            "Новий пароль",
+		"password.submit":         "Змінити пароль",
+		"password.busy":           "Змінюємо…",
+		"password.back":           "До налаштувань",
+		"password.forced":         "Адміністратор видав вам тимчасовий пароль. Задайте свій, щоб продовжити.",
+		"password.changed":        "Пароль змінено. На інших пристроях вас вилогінено.",
+		"password.conflict":       "Пароль змінили в іншому місці. Спробуйте ще раз.",
+		"nav.settings":            "Налаштування",
 		"nav.login":               "Увійти",
 		"forgot.title":            "Відновлення пароля",
 		"forgot.text":             "Ми не зберігаємо email, тому надіслати посилання не можемо. Напишіть адміністратору платформи: він видасть тимчасовий пароль, який потрібно буде змінити після входу.",
@@ -134,7 +161,7 @@ var Texts = map[string]map[string]string{
 		"error.unavailable.title": "Сервіс тимчасово недоступний",
 		"error.unavailable.text":  "Не вдалося перевірити вхід. Спробуйте за хвилину.",
 		"error.mustchange.title":  "Потрібна зміна пароля",
-		"error.mustchange.text":   "Адміністратор видав вам тимчасовий пароль. Зміна пароля з’явиться в наступній версії; поки можна вийти.",
+		"error.mustchange.text":   "Адміністратор видав вам тимчасовий пароль. Задайте свій пароль, щоб користуватися сайтом.",
 	},
 	"en": {
 		"skip":                    "Skip to content",
@@ -162,6 +189,33 @@ var Texts = map[string]map[string]string{
 		"error.server.title":      "Something broke on our side",
 		"error.server.text":       "This is our mistake. Request code:",
 		"error.back":              "To the home page",
+		"err.password.common":     "This password is too common: it is the first thing that gets tried. Use a longer phrase",
+		"err.password.unchanged":  "The new password must differ from the current one",
+		"err.password.wrong":      "The current password is wrong",
+		"err.about.long":          "No more than 300 characters",
+		"err.about.chars":         "The description has characters that are not allowed",
+		"settings.title":          "Settings",
+		"err.invalid":             "Invalid value",
+		"auth.required.password":  "Enter the password",
+		"settings.lang":           "Interface language",
+		"settings.theme":          "Theme",
+		"settings.auto":           "Follow the browser or system",
+		"settings.about":          "About you",
+		"settings.about.help":     "Up to 300 characters. Everyone sees it on your public profile.",
+		"settings.save":           "Save",
+		"settings.busy":           "Saving…",
+		"settings.saved":          "Saved.",
+		"settings.password":       "Change password",
+		"password.title":          "Change password",
+		"password.current":        "Current password",
+		"password.new":            "New password",
+		"password.submit":         "Change password",
+		"password.busy":           "Changing…",
+		"password.back":           "Back to settings",
+		"password.forced":         "An administrator gave you a temporary password. Choose your own to continue.",
+		"password.changed":        "Password changed. You were signed out on other devices.",
+		"password.conflict":       "The password was changed somewhere else. Try again.",
+		"nav.settings":            "Settings",
 		"nav.login":               "Sign in",
 		"forgot.title":            "Password recovery",
 		"forgot.text":             "We do not store email, so we cannot send a link. Write to the platform administrator: they will give you a temporary password that you must change after signing in.",
@@ -204,7 +258,7 @@ var Texts = map[string]map[string]string{
 		"error.unavailable.title": "Temporarily unavailable",
 		"error.unavailable.text":  "Signing in could not be checked. Try again in a minute.",
 		"error.mustchange.title":  "A new password is required",
-		"error.mustchange.text":   "An administrator gave you a temporary password. Changing it arrives in the next version; for now you can sign out.",
+		"error.mustchange.text":   "An administrator gave you a temporary password. Choose your own to use the site.",
 	},
 }
 
@@ -219,4 +273,21 @@ func withNext(path, next string) string {
 // onAuthPage tells whether the address is the sign-in or the sign-up page.
 func onAuthPage(path string) bool {
 	return strings.HasPrefix(path, "/login") || strings.HasPrefix(path, "/register")
+}
+
+func noticeRole(kind string) string {
+	if kind == "ok" {
+		return "status"
+	}
+	return "alert"
+}
+
+func noticeMark(kind string) string {
+	switch kind {
+	case "ok":
+		return "✓"
+	case "err":
+		return "✕"
+	}
+	return "!"
 }

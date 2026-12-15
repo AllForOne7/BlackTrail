@@ -121,6 +121,30 @@ func (q *Queries) EndUserSessions(ctx context.Context, userID int64) error {
 	return err
 }
 
+const insertAudit = `-- name: InsertAudit :exec
+INSERT INTO audit_log (actor_handle, action, target_type, target_id, details)
+VALUES ($1, $2, $3, $4::bigint, $5::jsonb)
+`
+
+type InsertAuditParams struct {
+	ActorHandle string
+	Action      string
+	TargetType  string
+	TargetID    int64
+	Details     []byte
+}
+
+func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
+	_, err := q.db.Exec(ctx, insertAudit,
+		arg.ActorHandle,
+		arg.Action,
+		arg.TargetType,
+		arg.TargetID,
+		arg.Details,
+	)
+	return err
+}
+
 const insertSession = `-- name: InsertSession :exec
 INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at)
 VALUES ($1, $2, $3, $3, $4)
@@ -176,6 +200,42 @@ func (q *Queries) InsertSessionIfCurrent(ctx context.Context, arg InsertSessionI
 	return result.RowsAffected(), nil
 }
 
+const insertStaff = `-- name: InsertStaff :one
+INSERT INTO users (handle, password_hash, role, must_change_password)
+VALUES ($1, $2, $3, true)
+RETURNING id, handle, role, active, must_change_password, created_at
+`
+
+type InsertStaffParams struct {
+	Handle       string
+	PasswordHash string
+	Role         string
+}
+
+type InsertStaffRow struct {
+	ID                 int64
+	Handle             string
+	Role               string
+	Active             bool
+	MustChangePassword bool
+	CreatedAt          time.Time
+}
+
+// Made from the command line only. The first password must be changed at once.
+func (q *Queries) InsertStaff(ctx context.Context, arg InsertStaffParams) (InsertStaffRow, error) {
+	row := q.db.QueryRow(ctx, insertStaff, arg.Handle, arg.PasswordHash, arg.Role)
+	var i InsertStaffRow
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.Role,
+		&i.Active,
+		&i.MustChangePassword,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertUser = `-- name: InsertUser :one
 
 INSERT INTO users (handle, password_hash)
@@ -211,6 +271,25 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (InsertU
 		&i.MustChangePassword,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const profileByID = `-- name: ProfileByID :one
+SELECT coalesce(lang, '')::text AS lang, coalesce(theme, '')::text AS theme, about
+FROM users
+WHERE id = $1
+`
+
+type ProfileByIDRow struct {
+	Lang  string
+	Theme string
+	About string
+}
+
+func (q *Queries) ProfileByID(ctx context.Context, id int64) (ProfileByIDRow, error) {
+	row := q.db.QueryRow(ctx, profileByID, id)
+	var i ProfileByIDRow
+	err := row.Scan(&i.Lang, &i.Theme, &i.About)
 	return i, err
 }
 
@@ -314,6 +393,26 @@ func (q *Queries) SessionByHash(ctx context.Context, arg SessionByHashParams) (S
 	return i, err
 }
 
+const setTemporaryPassword = `-- name: SetTemporaryPassword :execrows
+UPDATE users
+SET password_hash = $1, must_change_password = true, updated_at = $2
+WHERE id = $3
+`
+
+type SetTemporaryPasswordParams struct {
+	PasswordHash string
+	Now          time.Time
+	ID           int64
+}
+
+func (q *Queries) SetTemporaryPassword(ctx context.Context, arg SetTemporaryPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTemporaryPassword, arg.PasswordHash, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = $1
 WHERE token_hash = $2 AND last_seen_at < $3
@@ -349,4 +448,33 @@ type TrimSessionsParams struct {
 func (q *Queries) TrimSessions(ctx context.Context, arg TrimSessionsParams) error {
 	_, err := q.db.Exec(ctx, trimSessions, arg.UserID, arg.Keep)
 	return err
+}
+
+const updateProfile = `-- name: UpdateProfile :execrows
+UPDATE users
+SET lang = nullif($1::text, ''), theme = nullif($2::text, ''), about = $3, updated_at = $4
+WHERE id = $5
+`
+
+type UpdateProfileParams struct {
+	Lang  string
+	Theme string
+	About string
+	Now   time.Time
+	ID    int64
+}
+
+// An empty language or theme means "no choice": NULL, so the cookie or the system decides.
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateProfile,
+		arg.Lang,
+		arg.Theme,
+		arg.About,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
