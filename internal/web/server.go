@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -31,18 +32,40 @@ type Pinger interface {
 
 // Options are the dependencies of the handlers.
 type Options struct {
-	Log          *slog.Logger
-	DB           Pinger
-	CookieSecure bool
+	Log            *slog.Logger
+	DB             Pinger
+	Auth           Authenticator // nil serves everybody as a guest
+	CookieSecure   bool
+	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
 }
 
-// access is the lowest role that may use a route.
+// access is the lowest level that may use a route. The zero value is not a
+// level: a route without one does not start.
 type access int
 
 const (
-	public access = iota + 1
-	// student, author and admin levels arrive together with sessions.
+	// open routes never look at the session: static files and health checks.
+	open access = iota + 1
+	// public routes are for everybody; a signed-in visitor is recognised.
+	public
+	// student, author and admin need a session of that role or a higher one.
+	student
+	author
+	admin
 )
+
+// roleRank is the level a role gives.
+func roleRank(role string) access {
+	switch role {
+	case "admin":
+		return admin
+	case "author":
+		return author
+	case "student":
+		return student
+	}
+	return 0
+}
 
 type route struct {
 	method, pattern string
@@ -63,9 +86,16 @@ func (s *server) routes() []route {
 	return []route{
 		{"GET", "/", public, s.home},
 		{"POST", "/preferences", public, s.preferences},
-		{"GET", "/healthz", public, s.healthz},
-		{"GET", "/readyz", public, s.readyz},
-		{"GET", "/static/*", public, func(w http.ResponseWriter, r *http.Request) {
+		{"GET", "/register", public, s.registerForm},
+		{"POST", "/register", public, s.register},
+		{"GET", "/login", public, s.loginForm},
+		{"POST", "/login", public, s.login},
+		{"POST", "/logout", public, s.logout},
+		{"GET", "/forgot", public, s.forgot},
+		{"GET", "/me", student, s.me},
+		{"GET", "/healthz", open, s.healthz},
+		{"GET", "/readyz", open, s.readyz},
+		{"GET", "/static/*", open, func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/") { // no directory listings
 				s.notFound(w, r)
 				return
@@ -80,9 +110,9 @@ func (s *server) routes() []route {
 func NewHandler(o Options) http.Handler {
 	s := &server{o}
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, s.logRequests, s.recoverPanics, securityHeaders, limitBody)
+	r.Use(middleware.RequestID, s.logRequests, s.recoverPanics, s.securityHeaders, limitBody)
 	for _, rt := range s.routes() {
-		r.Method(rt.method, rt.pattern, rt.handler)
+		r.Method(rt.method, rt.pattern, s.guard(rt))
 	}
 	r.NotFound(s.notFound)
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +122,7 @@ func NewHandler(o Options) http.Handler {
 	// Rejects cross-origin POST, PUT, PATCH and DELETE requests of browsers.
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			s.render(w, r, http.StatusForbidden, views.Message(s.page(r), "error.origin.title", "error.origin.text"))
 		})).ServeHTTP(w, r)
 	}))
@@ -107,9 +137,14 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	}
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func (s *server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		// Pages differ by visitor, so nothing is kept; static files say otherwise themselves.
+		h.Set("Cache-Control", "no-store")
+		if s.CookieSecure {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")

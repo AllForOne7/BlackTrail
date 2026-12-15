@@ -1,0 +1,47 @@
+// Stops a form from being sent twice and shows that it is being sent.
+// Forms work without this file: it only improves them.
+(function () {
+  'use strict';
+
+  function button(form) {
+    return form.querySelector('button[type="submit"]');
+  }
+
+  function reset(form) {
+    delete form.dataset.sent;
+    var b = button(form);
+    if (b) {
+      b.removeAttribute('aria-busy');
+      b.removeAttribute('aria-disabled');
+      if (b.dataset.label) {
+        b.textContent = b.dataset.label;
+      }
+    }
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.hasAttribute || !form.hasAttribute('data-once')) {
+      return;
+    }
+    if (form.dataset.sent === '1') {
+      e.preventDefault();
+      return;
+    }
+    form.dataset.sent = '1';
+    var b = button(form);
+    if (b) {
+      b.dataset.label = b.textContent;
+      b.setAttribute('aria-busy', 'true');
+      b.setAttribute('aria-disabled', 'true');
+      if (b.dataset.busy) {
+        b.textContent = b.dataset.busy;
+      }
+    }
+  });
+
+  // Coming back with the Back button must not leave the form stuck.
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('form[data-once]').forEach(reset);
+  });
+})();

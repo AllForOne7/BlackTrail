@@ -313,3 +313,7 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 /* header switches stay on one line on narrow screens */
 .public-top form { flex-wrap:nowrap; white-space:nowrap }
 @media (max-width:719px) { .public-top { gap:var(--sp-2) } .public-top form { gap:0 } .public-top .btn-sm { padding:0 var(--sp-2) } }
+
+/* signed-in header: a long handle is cut, and the controls wrap instead of overflowing */
+.public-top .account { max-width:14ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; line-height:var(--btn-h, 2rem) }
+@media (max-width:719px) { .public-top { flex-wrap:wrap; row-gap:var(--sp-2) } }

@@ -49,7 +49,7 @@ func TestEveryRouteDeclaresAccess(t *testing.T) {
 	r := chi.NewRouter()
 	var listed []string
 	for _, rt := range s.routes() {
-		if rt.access < public {
+		if rt.access < open {
 			t.Errorf("%s %s has no access level", rt.method, rt.pattern)
 		}
 		r.Method(rt.method, rt.pattern, rt.handler)
@@ -117,9 +117,15 @@ func TestSecurityHeaders(t *testing.T) {
 // The policy forbids inline code, so the pages must not contain any.
 func TestPagesHaveNoInlineCode(t *testing.T) {
 	body := get(t, "/").Body.String()
-	for _, bad := range []string{"<script", "<style", " style=", " onclick=", "http://", "https://"} {
+	for _, bad := range []string{"<style", " style=", " onclick=", " onsubmit=", "javascript:", "http://", "https://"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("page contains %q", bad)
+		}
+	}
+	// Scripts come from our own files only.
+	for _, part := range strings.Split(body, "<script")[1:] {
+		if !strings.HasPrefix(part, ` src="/static/`) {
+			t.Errorf("inline script: <script%.40s", part)
 		}
 	}
 }

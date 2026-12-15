@@ -15,13 +15,16 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/AllForOne7/BlackTrail/internal/auth"
 	"github.com/AllForOne7/BlackTrail/internal/config"
 	"github.com/AllForOne7/BlackTrail/internal/database"
+	"github.com/AllForOne7/BlackTrail/internal/store"
 	"github.com/AllForOne7/BlackTrail/internal/web"
 )
 
@@ -79,9 +82,21 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	if !cfg.CookieSecure {
+		log.Warn("session cookies are not marked Secure: use this only on a local machine, never on a public site")
+	}
+	accounts, err := newAccounts(cfg, pool, log)
+	if err != nil {
+		return err
+	}
+	go accounts.Maintain(ctx, time.Hour)
+
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           web.NewHandler(web.Options{Log: log, DB: pool, CookieSecure: cfg.CookieSecure}),
+		Addr: cfg.Addr,
+		Handler: web.NewHandler(web.Options{
+			Log: log, DB: pool, Auth: accounts,
+			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -102,6 +117,27 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// newAccounts assembles the sign-in code. Hashing is the costliest thing the
+// server does, so at most a few passwords are hashed at once and the rest
+// wait a short time or are turned away.
+func newAccounts(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*auth.Service, error) {
+	slots := cfg.HashConcurrency
+	if slots == 0 {
+		slots = min(runtime.NumCPU(), 4)
+	}
+	hasher, err := auth.NewHasher(auth.DefaultParams, slots, 32, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("password hasher: %w", err)
+	}
+	limits := auth.DefaultLimits
+	limits.LoginPairPerMinute = cfg.LoginPerMinute
+	limits.LoginAddrPerMinute = cfg.LoginAddrPerMinute
+	limits.RegisterPerHour = cfg.RegisterPerHour
+	return auth.NewService(auth.Options{
+		Store: store.New(pool), Hasher: hasher, Policy: auth.DefaultSessionPolicy, Limits: limits, Log: log,
+	}), nil
 }
 
 func healthcheck(addr string) error {

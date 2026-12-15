@@ -4,10 +4,11 @@
 
 - [Спецификация](docs/spec.md)
 - [Схема базы данных](docs/schema.md)
+- [Регистрация, вход и сессии](docs/auth.md)
 - [Дизайн и кликабельный прототип](design/README.md)
 
-Сейчас готов каркас: главная страница на двух языках, миграции и развёртывание. Регистрации и заданий
-пока нет.
+Сейчас готовы: главная страница на двух языках, миграции, развёртывание, регистрация, вход, выход и
+страница аккаунта `/me`. Заданий пока нет.
 
 ## Запуск
 
@@ -42,6 +43,7 @@ docker compose up -d
 ```sh
 go test ./...
 go tool templ generate     # после правки *.templ; результат коммитится
+go tool -modfile=tools/sqlc.mod sqlc generate   # после правки internal/store/queries/*.sql; результат коммитится
 sh test/schema/run.sh      # правила схемы на временном PostgreSQL
 ```
 
@@ -54,6 +56,9 @@ sh test/schema/run.sh      # правила схемы на временном P
 |---|---|
 | `cmd/blacktrail` | команды `serve`, `migrate`, `healthcheck` |
 | `internal/config` | настройки из переменных `BLACKTRAIL_` |
+| `internal/auth` | пароли (argon2id), сессии, лимиты входа; не знает про HTTP |
+| `internal/ratelimit` | счётчики попыток в памяти |
+| `internal/store` | SQL для аккаунтов и сессий (sqlc), транзакции |
 | `internal/database` | миграции и права роли приложения |
 | `internal/web` | маршруты, заголовки, шаблоны, статика |
 | `migrations` | SQL в формате `goose` |
@@ -61,3 +66,12 @@ sh test/schema/run.sh      # правила схемы на временном P
 
 Каждый маршрут перечислен в `internal/web/server.go` вместе с тем, кому он доступен; тест не даёт
 добавить маршрут мимо списка.
+
+## Настройки входа
+
+Необязательные переменные в `.env` (значения по умолчанию подходят для одного сервера):
+`BLACKTRAIL_COOKIE_SECURE` — `true`, когда сайт отдаётся по HTTPS (обязательно в боевом режиме);
+`BLACKTRAIL_TRUSTED_PROXIES` — сети обратных прокси, чтобы читать настоящий адрес из
+`X-Forwarded-For`; `BLACKTRAIL_LOGIN_PER_MINUTE`, `BLACKTRAIL_LOGIN_ADDR_PER_MINUTE`,
+`BLACKTRAIL_REGISTER_PER_HOUR` — лимиты; `BLACKTRAIL_HASH_CONCURRENCY` — сколько паролей хешируется
+одновременно. Подробности и обоснование чисел — в [docs/auth.md](docs/auth.md).

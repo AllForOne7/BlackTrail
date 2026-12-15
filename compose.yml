@@ -28,7 +28,16 @@ services:
     environment:
       BLACKTRAIL_DATABASE_URL: postgres://blacktrail_app:${BLACKTRAIL_DB_APP_PASSWORD}@db:5432/blacktrail?sslmode=disable
       BLACKTRAIL_COOKIE_SECURE: ${BLACKTRAIL_COOKIE_SECURE:-false}
+      # Reverse proxies whose X-Forwarded-For is believed (CIDR list). Empty: the connection address is used.
+      BLACKTRAIL_TRUSTED_PROXIES: ${BLACKTRAIL_TRUSTED_PROXIES:-}
+      BLACKTRAIL_LOGIN_PER_MINUTE: ${BLACKTRAIL_LOGIN_PER_MINUTE:-10}
+      BLACKTRAIL_LOGIN_ADDR_PER_MINUTE: ${BLACKTRAIL_LOGIN_ADDR_PER_MINUTE:-60}
+      BLACKTRAIL_REGISTER_PER_HOUR: ${BLACKTRAIL_REGISTER_PER_HOUR:-60}
+      BLACKTRAIL_HASH_CONCURRENCY: ${BLACKTRAIL_HASH_CONCURRENCY:-0}
+      # Password hashing uses 46 MiB per check; the soft limit keeps the heap below the container limit.
+      GOMEMLIMIT: 400MiB
     ports: ["8000:8000"]
+    mem_limit: 512m
     read_only: true
     tmpfs: ["/tmp:size=64m"]
     volumes: ["blacktrail_uploads:/data"]

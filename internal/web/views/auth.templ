@@ -1,0 +1,147 @@
+package views
+
+// Register is the sign-up page.
+templ Register(p Page, f AuthForm) {
+	@layout(p, p.T("register.title")) {
+		<div class="auth">
+			<div class="card auth-card stack">
+				<div>
+					<h1>{ p.T("register.title") }</h1>
+					<p class="muted small">{ p.T("register.lead") }</p>
+				</div>
+				@banner(p, f)
+				<form method="post" action="/register" class="stack" novalidate data-once>
+					<input type="hidden" name="next" value={ f.Next }/>
+					@handleField(p, f, true)
+					@passwordField(p, f, "new-password", true)
+					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("register.busy") }>{ p.T("register.submit") }</button>
+				</form>
+				<p class="small">{ p.T("register.have") } <a href={ templ.SafeURL(withNext("/login", f.Next)) }>{ p.T("nav.login") }</a></p>
+			</div>
+		</div>
+	}
+}
+
+// Login is the sign-in page.
+templ Login(p Page, f AuthForm) {
+	@layout(p, p.T("login.title")) {
+		<div class="auth">
+			<div class="card auth-card stack">
+				<div>
+					<h1>{ p.T("login.title") }</h1>
+					<p class="muted small">{ p.T("login.lead") }</p>
+				</div>
+				@banner(p, f)
+				<form method="post" action="/login" class="stack" novalidate data-once>
+					<input type="hidden" name="next" value={ f.Next }/>
+					@handleField(p, f, false)
+					@passwordField(p, f, "current-password", false)
+					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("login.busy") }>{ p.T("login.submit") }</button>
+				</form>
+				<p class="small row between"><a href="/forgot">{ p.T("login.forgot") }</a><a href={ templ.SafeURL(withNext("/register", f.Next)) }>{ p.T("login.create") }</a></p>
+			</div>
+		</div>
+	}
+}
+
+// Me is the account page. Progress and solved tasks arrive with the tasks.
+templ Me(p Page) {
+	@layout(p, p.T("me.title")) {
+		<section class="stack">
+			<h1>{ p.T("me.title") }</h1>
+			<p>
+				{ p.T("me.hello") }
+				<strong>{ p.User.Handle }</strong>
+				<span class="muted">({ p.T("role." + p.User.Role) })</span>
+			</p>
+			<p class="alert">{ p.T("me.soon") }</p>
+		</section>
+	}
+}
+
+templ banner(p Page, f AuthForm) {
+	if f.Banner != "" {
+		<p class={ "alert", "alert-" + f.Kind } role="alert">
+			if f.Kind == "err" {
+				<span class="err" aria-hidden="true">✕</span>
+			} else {
+				<span class="warn" aria-hidden="true">!</span>
+			}
+			if f.Seconds > 0 {
+				<span>{ p.Tf(f.Banner, f.Seconds) }</span>
+			} else {
+				<span>{ p.T(f.Banner) }</span>
+			}
+		</p>
+	}
+}
+
+templ handleField(p Page, f AuthForm, withHelp bool) {
+	<div class="field">
+		<label for="handle">{ p.T("auth.handle") }</label>
+		<input
+			class="input"
+			id="handle"
+			name="handle"
+			value={ f.Handle }
+			autocomplete="username"
+			autocapitalize="none"
+			spellcheck="false"
+			required
+			maxlength="32"
+			if f.Errors["handle"] != "" {
+				aria-invalid="true"
+				aria-describedby="handle-e"
+			}
+			if f.Errors["handle"] == "" && withHelp {
+				aria-describedby="handle-h"
+			}
+		/>
+		if withHelp && f.Errors["handle"] == "" {
+			<p class="help" id="handle-h">{ p.T("auth.handle.help") }</p>
+		}
+		if f.Errors["handle"] != "" {
+			<p class="error" id="handle-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["handle"]) }</p>
+		}
+	</div>
+}
+
+templ passwordField(p Page, f AuthForm, autocomplete string, withHelp bool) {
+	<div class="field">
+		<label for="password">{ p.T("auth.password") }</label>
+		<input
+			class="input"
+			id="password"
+			name="password"
+			type="password"
+			autocomplete={ autocomplete }
+			required
+			if f.Errors["password"] != "" {
+				aria-invalid="true"
+				aria-describedby="password-e"
+			}
+			if f.Errors["password"] == "" && withHelp {
+				aria-describedby="password-h"
+			}
+		/>
+		if withHelp && f.Errors["password"] == "" {
+			<p class="help" id="password-h">{ p.T("auth.password.help") }</p>
+		}
+		if f.Errors["password"] != "" {
+			<p class="error" id="password-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["password"]) }</p>
+		}
+	</div>
+}
+
+// Forgot explains how a password is reset: there is no email to send a link to.
+templ Forgot(p Page) {
+	@layout(p, p.T("forgot.title")) {
+		<div class="auth">
+			<div class="card auth-card stack">
+				<h1>{ p.T("forgot.title") }</h1>
+				<p>{ p.T("forgot.text") }</p>
+				<p class="small"><a href="/login">{ p.T("nav.login") }</a></p>
+			</div>
+		</div>
+	}
+}

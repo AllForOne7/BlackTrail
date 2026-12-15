@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
+	"strings"
 )
 
 // Config holds everything the process needs to start.
@@ -19,6 +21,17 @@ type Config struct {
 	MigrateDatabaseURL string
 	// CookieSecure marks cookies as HTTPS only.
 	CookieSecure bool
+	// TrustedProxies are the networks of reverse proxies whose X-Forwarded-For
+	// header is believed. Empty means the address of the connection is used.
+	TrustedProxies []netip.Prefix
+
+	// Limits of sign-in and registration; see docs/auth.md.
+	LoginPerMinute     int // per address and name
+	LoginAddrPerMinute int // per address
+	RegisterPerHour    int // per address
+	// HashConcurrency is how many passwords may be hashed at once. Zero means
+	// the number of processors, at most four.
+	HashConcurrency int
 }
 
 // Load builds the configuration from getenv, which is os.Getenv outside tests.
@@ -44,5 +57,65 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		c.CookieSecure = secure
 	}
+	var err error
+	if c.TrustedProxies, err = proxies(getenv("BLACKTRAIL_TRUSTED_PROXIES")); err != nil {
+		return Config{}, fmt.Errorf("BLACKTRAIL_TRUSTED_PROXIES: %w", err)
+	}
+	for _, n := range []struct {
+		name          string
+		dst           *int
+		def, min, max int
+	}{
+		{"BLACKTRAIL_LOGIN_PER_MINUTE", &c.LoginPerMinute, 10, 1, 1000},
+		{"BLACKTRAIL_LOGIN_ADDR_PER_MINUTE", &c.LoginAddrPerMinute, 60, 1, 10000},
+		{"BLACKTRAIL_REGISTER_PER_HOUR", &c.RegisterPerHour, 60, 1, 100000},
+		// Each check holds 46 MiB and the container has 512 MiB: more than four at once would risk running out.
+		{"BLACKTRAIL_HASH_CONCURRENCY", &c.HashConcurrency, 0, 0, 4},
+	} {
+		if *n.dst, err = number(getenv(n.name), n.def, n.min, n.max); err != nil {
+			return Config{}, fmt.Errorf("%s: %w", n.name, err)
+		}
+	}
+	if c.LoginPerMinute > c.LoginAddrPerMinute {
+		c.LoginAddrPerMinute = c.LoginPerMinute // one name cannot be allowed more than the whole address
+	}
 	return c, nil
+}
+
+// number reads a whole number from 0 to max; an empty value gives def.
+func number(v string, def, min, max int) (int, error) {
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < min || n > max {
+		return 0, fmt.Errorf("must be a whole number from %d to %d", min, max)
+	}
+	return n, nil
+}
+
+// proxies reads a comma separated list of networks or single addresses. A list
+// that would trust the whole internet is refused: it would let anybody choose
+// the address they are seen from.
+func proxies(v string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for item := range strings.SplitSeq(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, aerr := netip.ParseAddr(item)
+			if aerr != nil {
+				return nil, fmt.Errorf("%q is not an address or a network", item)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("%q would trust every address", item)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }

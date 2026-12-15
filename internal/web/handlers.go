@@ -68,7 +68,7 @@ func (s *server) setPreference(w http.ResponseWriter, name, value string) {
 
 // localPath keeps a redirect target only when it stays on this site.
 func localPath(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n\t") {
+	if len(next) > 512 || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n\t") {
 		return "/"
 	}
 	u, err := url.Parse(next)
@@ -80,7 +80,10 @@ func localPath(next string) string {
 
 // page collects what every template needs.
 func (s *server) page(r *http.Request) views.Page {
-	p := views.Page{Lang: language(r), Path: r.URL.Path}
+	p := views.Page{Lang: language(r), Path: localPath(r.URL.RequestURI())}
+	if id := identity(r); id != nil {
+		p.User = &views.User{Handle: id.Handle, Role: id.Role}
+	}
 	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
 		p.Theme = c.Value
 	}

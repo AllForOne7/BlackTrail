@@ -14,6 +14,7 @@ templ layout(p Page, title string) {
 			<title>{ title } · BlackTrail</title>
 			<link rel="stylesheet" href="/static/app.css"/>
 			<link rel="icon" href="/static/mark.svg" type="image/svg+xml"/>
+			<script src="/static/forms.js" defer></script>
 		</head>
 		<body>
 			<a class="skip" href="#content">{ p.T("skip") }</a>
@@ -28,6 +29,14 @@ templ layout(p Page, title string) {
 					<button class="btn btn-sm btn-ghost" type="submit" name="lang" value={ p.OtherLang() } lang={ p.OtherLang() }>{ p.T("lang.switch") }</button>
 					<button class="btn btn-sm btn-ghost" type="submit" name="theme" value={ p.NextTheme() }>{ p.T("theme." + p.NextTheme()) }</button>
 				</form>
+				if p.User != nil {
+					<a class="btn btn-sm btn-ghost account" href="/me" title={ p.T("nav.account") }>{ p.User.Handle }</a>
+					<form method="post" action="/logout">
+						<button class="btn btn-sm" type="submit">{ p.T("nav.logout") }</button>
+					</form>
+				} else if !onAuthPage(p.Path) {
+					<a class="btn btn-sm" href={ templ.SafeURL(withNext("/login", p.Path)) }>{ p.T("nav.login") }</a>
+				}
 			</header>
 			<main id="content" class="wrap">
 				{ children... }
