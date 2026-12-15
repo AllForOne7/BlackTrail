@@ -25,7 +25,10 @@ import (
 	"github.com/AllForOne7/BlackTrail/internal/auth"
 	"github.com/AllForOne7/BlackTrail/internal/config"
 	"github.com/AllForOne7/BlackTrail/internal/database"
+	"github.com/AllForOne7/BlackTrail/internal/editor"
+	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/store"
 	"github.com/AllForOne7/BlackTrail/internal/web"
 )
@@ -107,6 +110,9 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Handler: web.NewHandler(web.Options{
 			Log: log, DB: pool, Auth: accounts,
 			Learn:        learn.NewService(learn.Options{Store: store.New(pool), Key: cfg.AnswerKey}),
+			Files:        files.New(cfg.DataDir),
+			Editor:       editor.NewService(editor.Options{Store: store.NewEditorStore(store.New(pool)), Key: cfg.AnswerKey}),
+			People:       people.NewService(people.Options{Store: store.NewPeopleStore(store.New(pool)), Creds: accounts}),
 			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

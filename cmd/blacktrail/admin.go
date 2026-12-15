@@ -23,7 +23,7 @@ type staffService interface {
 const adminUsage = `usage:
   blacktrail admin create <handle>   make an administrator with a temporary password
   blacktrail admin reset <handle>    give an account a new temporary password and end its sessions
-  blacktrail admin demo              add a demo topic with two tasks to try the platform`
+  blacktrail admin demo              add a demo topic with two tasks, an article and a file to try the platform`
 
 // runAdmin runs "admin create|reset <handle>". The temporary password goes to
 // out, once, and nowhere else: not to the log and not to the database in clear.
@@ -65,7 +65,7 @@ func runAdmin(ctx context.Context, svc staffService, out io.Writer, args []strin
 
 // demoSeeder adds the demo content.
 type demoSeeder interface {
-	SeedDemo(ctx context.Context, key []byte, actor string) (bool, error)
+	SeedDemo(ctx context.Context, key []byte, dataDir, actor string) (bool, error)
 }
 
 // runDemo adds the demo tasks, once.
@@ -73,7 +73,7 @@ func runDemo(ctx context.Context, cfg config.Config, seed demoSeeder, out io.Wri
 	if len(cfg.AnswerKey) == 0 {
 		return errors.New("BLACKTRAIL_ANSWER_KEY is required: the answers are stored under it")
 	}
-	created, err := seed.SeedDemo(ctx, cfg.AnswerKey, actorCLI)
+	created, err := seed.SeedDemo(ctx, cfg.AnswerKey, cfg.DataDir, actorCLI)
 	if err != nil {
 		return err
 	}
@@ -81,6 +81,6 @@ func runDemo(ctx context.Context, cfg config.Config, seed demoSeeder, out io.Wri
 		_, err = fmt.Fprintln(out, "The demo content is already there.")
 		return err
 	}
-	_, err = fmt.Fprintln(out, "Demo content added: /tasks/demo-forgotten-backup and /tasks/demo-open-directory.")
+	_, err = fmt.Fprintln(out, "Demo content added: /tasks/demo-forgotten-backup, /tasks/demo-open-directory and /articles/demo-robots-txt.")
 	return err
 }

@@ -1,0 +1,109 @@
+package learn
+
+import (
+	"context"
+	"strings"
+)
+
+// wordsPerMinute is the reading speed used for the "N min" label.
+const wordsPerMinute = 200
+
+// File is a file of a task. Key is where its bytes are; it never reaches a page.
+type File struct {
+	ID   int64
+	Name string
+	Size int64
+	Key  string
+}
+
+// Image is a picture of an article. Key is where its bytes are; it never
+// reaches a page.
+type Image struct {
+	ID          int64
+	ContentType string
+	Size        int64
+	Key         string
+}
+
+// ArticleRef is an article that a task asks to read first.
+type ArticleRef struct {
+	Slug             string
+	Title            Text
+	WordsEN, WordsUK int
+}
+
+// Minutes is the reading time in the language of the reader; a missing
+// translation counts with the words of the other one, which is what is shown.
+func (r ArticleRef) Minutes(lang string) int {
+	n, other := r.WordsUK, r.WordsEN
+	if lang == "en" {
+		n, other = other, n
+	}
+	if n == 0 {
+		n = other
+	}
+	return max(1, (n+wordsPerMinute-1)/wordsPerMinute)
+}
+
+// Article is a published article.
+type Article struct {
+	ID         int64
+	Slug       string
+	Title      Text
+	Body       Text
+	TopicSlug  string // empty when the article has no published topic
+	Track      string
+	TopicTitle Text
+}
+
+// ArticlePage is the article with the tasks that practise it.
+type ArticlePage struct {
+	Article Article
+	Minutes int
+	Tasks   []CatalogTask // with the status of the visitor
+	Guest   bool
+}
+
+// ReadingMinutes estimates the reading time of a text: at least one minute.
+func ReadingMinutes(text string) int {
+	return max(1, (len(strings.Fields(text))+wordsPerMinute-1)/wordsPerMinute)
+}
+
+// Article loads a published article and the published tasks linked to it. The
+// words of the language that is shown count for the reading time.
+func (s *Service) Article(ctx context.Context, slug string, userID int64, lang string) (ArticlePage, error) {
+	a, err := s.store.PublishedArticle(ctx, slug)
+	if err != nil {
+		return ArticlePage{}, err
+	}
+	body, _ := a.Body.Pick(lang)
+	pg := ArticlePage{Article: a, Minutes: ReadingMinutes(body), Guest: userID == 0}
+	slugs, err := s.store.ArticleTaskSlugs(ctx, a.ID)
+	if err != nil || len(slugs) == 0 {
+		return pg, err
+	}
+	all, err := s.store.Catalog(ctx, userID)
+	if err != nil {
+		return ArticlePage{}, err
+	}
+	bySlug := make(map[string]CatalogTask, len(all))
+	for _, t := range all {
+		bySlug[t.Slug] = t
+	}
+	for _, sl := range slugs {
+		if t, ok := bySlug[sl]; ok {
+			pg.Tasks = append(pg.Tasks, t)
+		}
+	}
+	return pg, nil
+}
+
+// File finds a file of a published task for download.
+func (s *Service) File(ctx context.Context, slug string, fileID int64) (File, error) {
+	return s.store.FileForDownload(ctx, slug, fileID)
+}
+
+// ArticleImage finds a picture of a published article for showing.
+func (s *Service) ArticleImage(ctx context.Context, slug string, imageID int64) (Image, error) {
+	return s.store.ArticleImageForView(ctx, slug, imageID)
+}

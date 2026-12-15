@@ -178,3 +178,86 @@ func init() {
 		}
 	}
 }
+
+// Size writes a size in bytes in the unit that fits: 512 B, 2 КБ, 1.5 МБ.
+func (p Page) Size(n int64) string {
+	kb, mb, b := "КБ", "МБ", "Б"
+	if p.Lang == "en" {
+		kb, mb, b = "KB", "MB", "B"
+	}
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d %s", n, b)
+	case n < 1024*1024:
+		return fmt.Sprintf("%d %s", (n+1023)/1024, kb)
+	}
+	return fmt.Sprintf("%.1f %s", float64(n)/(1024*1024), mb)
+}
+
+func init() {
+	for lang, texts := range map[string]map[string]string{
+		"uk": {
+			"task.readfirst":   "Спочатку прочитайте:",
+			"task.minutes":     "%d хв",
+			"task.files":       "Файли",
+			"article.minutes":  "%d хв читання",
+			"article.contents": "Зміст",
+			"article.practice": "Спробуйте на практиці",
+		},
+		"en": {
+			"task.readfirst":   "Read first:",
+			"task.minutes":     "%d min",
+			"task.files":       "Files",
+			"article.minutes":  "%d min read",
+			"article.contents": "Contents",
+			"article.practice": "Try it in practice",
+		},
+	} {
+		for k, v := range texts {
+			Texts[lang][k] = v
+		}
+	}
+}
+
+func init() {
+	for lang, texts := range map[string]map[string]string{
+		"uk": {
+			"track.eyebrow":         "Трек",
+			"track.attack.heading":  "Атака: знайди слабке місце",
+			"track.defence.heading": "Захист: помічай і зупиняй",
+			"track.progress":        "Пройдено %d з %d завдань",
+			"track.topic.count":     "%d з %d",
+			"track.free":            "Теми не замикаються: можна почати з будь-якої.",
+			"track.empty.title":     "Тут поки порожньо",
+			"track.empty.text":      "Теми цього треку ще готуються.",
+			"topic.progress":        "%d з %d пройдено",
+			"topic.tasks":           "Завдання",
+			"topic.tasks.empty":     "У цій темі ще немає завдань.",
+			"topic.read":            "Прочитати",
+			"topic.read.empty":      "У цій темі ще немає статей.",
+			"topic.article":         "стаття",
+			"home.track.open":       "Відкрити трек",
+		},
+		"en": {
+			"track.eyebrow":         "Track",
+			"track.attack.heading":  "Attack: find the weak spot",
+			"track.defence.heading": "Defence: notice and stop",
+			"track.progress":        "Passed %d of %d tasks",
+			"track.topic.count":     "%d of %d",
+			"track.free":            "Topics are not locked: start with any of them.",
+			"track.empty.title":     "Nothing here yet",
+			"track.empty.text":      "The topics of this track are still being prepared.",
+			"topic.progress":        "%d of %d passed",
+			"topic.tasks":           "Tasks",
+			"topic.tasks.empty":     "This topic has no tasks yet.",
+			"topic.read":            "Read",
+			"topic.read.empty":      "This topic has no articles yet.",
+			"topic.article":         "article",
+			"home.track.open":       "Open the track",
+		},
+	} {
+		for k, v := range texts {
+			Texts[lang][k] = v
+		}
+	}
+}

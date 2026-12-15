@@ -1,0 +1,327 @@
+package views
+
+import "strconv"
+
+func userURL(id int64, rest string) templ.SafeURL {
+	return templ.SafeURL("/admin/users/" + strconv.FormatInt(id, 10) + rest)
+}
+
+templ roleChip(p Page, role string) {
+	<span class={ "chip", templ.KV("chip-ok", role == "admin"), templ.KV("chip-warn", role == "author") }>{ p.T("ed.role." + role) }</span>
+}
+
+templ stateChip(p Page, active bool) {
+	if active {
+		<span class="chip chip-ok">
+			@icon("check")
+			{ p.T("ed.user.active") }
+		</span>
+	} else {
+		<span class="chip chip-err">
+			@icon("lock")
+			{ p.T("ed.user.blocked") }
+		</span>
+	}
+}
+
+templ AdminUsersPage(p Page, v AdminUsers) {
+	@adminShell(p, p.T("ed.nav.users"), "users") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.users") }</h1>
+				<p class="muted small">{ p.T("ed.users.lead") }</p>
+			</div>
+			<a class="btn btn-primary" href="/admin/users/new">
+				@icon("plus")
+				{ p.T("ed.new.user") }
+			</a>
+		</div>
+		@flash(p, v.Flash)
+		<form class="filters-bar" method="get" action="/admin/users" role="search" aria-label={ p.T("ed.filters") } data-autosubmit>
+			<div class="field grow">
+				<label class="sr" for="uq">{ p.T("ed.search") }</label>
+				<input class="input" id="uq" type="search" name="q" value={ v.Query } placeholder={ p.T("ed.users.search.ph") } maxlength="64" autocomplete="off"/>
+			</div>
+			<div class="field">
+				<label class="sr" for="ur">{ p.T("ed.col.role") }</label>
+				<select class="input" id="ur" name="role">
+					@option("", p.T("ed.filter.allroles"), v.Role)
+					@option("student", p.T("ed.role.student"), v.Role)
+					@option("author", p.T("ed.role.author"), v.Role)
+					@option("admin", p.T("ed.role.admin"), v.Role)
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="us">{ p.T("ed.col.state") }</label>
+				<select class="input" id="us" name="state">
+					@option("", p.T("ed.filter.allstates"), v.State)
+					@option("active", p.T("ed.user.active"), v.State)
+					@option("blocked", p.T("ed.user.blocked"), v.State)
+				</select>
+			</div>
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/users">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if len(v.Rows) == 0 {
+			<div class="empty">
+				@icon("users")
+				<h2>{ p.T("ed.users.none.title") }</h2>
+				<p>{ p.T("ed.users.none.text") }</p>
+				<a class="btn" href="/admin/users">{ p.T("ed.filter.reset") }</a>
+			</div>
+		} else {
+			<div class="card card-flush">
+				<table class="table cards">
+					<caption class="sr">{ p.T("ed.nav.users") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("ed.col.handle") }</th>
+							<th scope="col">{ p.T("ed.col.role") }</th>
+							<th scope="col">{ p.T("ed.col.state") }</th>
+							<th scope="col" class="r">{ p.T("ed.col.solves") }</th>
+							<th scope="col">{ p.T("ed.col.seen") }</th>
+							<th scope="col">{ p.T("ed.col.joined") }</th>
+							<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, u := range v.Rows {
+							<tr>
+								<td class="lead-cell"><a href={ userURL(u.ID, "") }>{ u.Handle }</a></td>
+								<td data-l={ p.T("ed.col.role") }>@roleChip(p, u.Role)</td>
+								<td data-l={ p.T("ed.col.state") }>
+									@stateChip(p, u.Active)
+									if u.MustChange {
+										<span class="chip" title={ p.T("ed.user.mustchange.title") }>{ p.T("ed.user.mustchange") }</span>
+									}
+								</td>
+								<td data-l={ p.T("ed.col.solves") } class="num r">{ strconv.Itoa(u.Solves) }</td>
+								<td data-l={ p.T("ed.col.seen") } class="small">{ u.LastSeen }</td>
+								<td data-l={ p.T("ed.col.joined") } class="small">{ u.Created }</td>
+								<td data-l={ p.T("ed.col.actions") }>
+									<a class="btn btn-sm" href={ userURL(u.ID, "") }>{ p.T("ed.user.open") }</a>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.total", len(v.Rows), v.Total) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+		}
+	}
+}
+
+templ AdminUserNewPage(p Page, f UserForm) {
+	@adminShell(p, p.T("ed.new.user"), "users") {
+		<p class="crumbs"><a href="/admin/users">← { p.T("ed.nav.users") }</a></p>
+		<div class="page-head"><h1>{ p.T("ed.new.user") }</h1></div>
+		@formBanner(p, f.Banner, f.Kind)
+		<form class="card stack" method="post" action="/admin/users" novalidate data-once>
+			<div class="field">
+				<label for="handle">{ p.T("ed.col.handle") }</label>
+				<input
+					class="input"
+					id="handle"
+					name="handle"
+					value={ f.Handle }
+					maxlength="32"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					required
+					if f.Errors["handle"] != "" {
+						aria-invalid="true"
+						aria-describedby="handle-e"
+					}
+				/>
+				if f.Errors["handle"] != "" {
+					<p class="error" id="handle-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["handle"]) }</p>
+				} else {
+					<p class="help">{ p.T("ed.user.handle.help") }</p>
+				}
+			</div>
+			<div class="field">
+				<label for="role">{ p.T("ed.col.role") }</label>
+				<select class="input" id="role" name="role">
+					@option("student", p.T("ed.role.student"), f.Role)
+					@option("author", p.T("ed.role.author"), f.Role)
+					@option("admin", p.T("ed.role.admin"), f.Role)
+				</select>
+				<p class="help">{ p.T("ed.user.role.help") }</p>
+			</div>
+			<p class="help">{ p.T("ed.user.create.help") }</p>
+			<div class="row">
+				<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("ed.user.create") }</button>
+				<a class="btn btn-ghost" href="/admin/users">{ p.T("ed.cancel") }</a>
+			</div>
+		</form>
+	}
+}
+
+// AdminUserSecretPage shows a temporary password. It is the only place where
+// the password exists in readable form: it is not stored, so a reload of
+// the page cannot show it again.
+templ AdminUserSecretPage(p Page, v UserSecret) {
+	@adminShell(p, p.T("ed.secret.title"), "users") {
+		<p class="crumbs"><a href={ userURL(v.ID, "") }>← { v.Handle }</a></p>
+		<div class="page-head"><h1>{ p.T("ed.secret.title") }</h1></div>
+		<section class="card stack">
+			<p class="alert alert-warn" role="note">@icon("warn")<span>{ p.T("ed.secret.once") }</span></p>
+			<dl class="meta">
+				<dt>{ p.T("ed.col.handle") }</dt>
+				<dd class="mono">{ v.Handle }</dd>
+				<dt>{ p.T("ed.col.role") }</dt>
+				<dd>{ p.T("ed.role." + v.Role) }</dd>
+				<dt>{ p.T("ed.secret.password") }</dt>
+				<dd><code class="secret" id="secret">{ v.Password }</code></dd>
+			</dl>
+			<p class="help">
+				if v.Created {
+					{ p.T("ed.secret.created") }
+				} else {
+					{ p.T("ed.secret.reset") }
+				}
+			</p>
+			<div class="row">
+				<a class="btn btn-primary" href={ userURL(v.ID, "") }>{ p.T("ed.secret.done") }</a>
+			</div>
+		</section>
+	}
+}
+
+templ AdminUserPage(p Page, v AdminUser) {
+	@adminShell(p, v.Handle, "users") {
+		<p class="crumbs"><a href="/admin/users">← { p.T("ed.nav.users") }</a></p>
+		<div class="page-head">
+			<div class="row">
+				<h1>{ v.Handle }</h1>
+				@roleChip(p, v.Role)
+				@stateChip(p, v.Active)
+			</div>
+		</div>
+		@flash(p, v.Flash)
+		@formBanner(p, v.Banner, v.Kind)
+		if v.Self {
+			<p class="alert alert-warn" role="note">@icon("eye")<span>{ p.T("ed.user.self") }</span></p>
+		}
+		<div class="cols">
+			<div class="stack">
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("ed.user.sec.about") }</h2>
+					<dl class="meta">
+						<dt>{ p.T("ed.col.joined") }</dt>
+						<dd>{ v.Created }</dd>
+						<dt>{ p.T("ed.col.seen") }</dt>
+						<dd>{ v.LastSeen }</dd>
+						<dt>{ p.T("ed.user.sessions") }</dt>
+						<dd>{ strconv.Itoa(v.Sessions) }</dd>
+						<dt>{ p.T("ed.col.solves") }</dt>
+						<dd>{ strconv.Itoa(v.Solves) } · { strconv.Itoa(v.Points) } { p.T("ed.user.pts") }</dd>
+						<dt>{ p.T("ed.user.attempts") }</dt>
+						<dd>{ strconv.Itoa(v.Attempts) }</dd>
+						if v.Role != "student" || v.Tasks > 0 || v.Articles > 0 {
+							<dt>{ p.T("ed.user.written") }</dt>
+							<dd>{ p.Tf("ed.user.written.n", v.Tasks, v.Articles) }</dd>
+						}
+					</dl>
+					if v.MustChange {
+						<p class="small muted">{ p.T("ed.user.mustchange.title") }</p>
+					}
+				</section>
+			</div>
+			if !v.Self {
+				<div class="stack">
+					<section class="card stack-sm">
+						<h2 class="label">{ p.T("ed.user.sec.role") }</h2>
+						<form class="stack-sm" method="post" action={ userURL(v.ID, "/role") } novalidate data-once>
+							<div class="field">
+								<label for="role">{ p.T("ed.col.role") }</label>
+								<select class="input" id="role" name="role">
+									@option("student", p.T("ed.role.student"), v.RoleChoice)
+									@option("author", p.T("ed.role.author"), v.RoleChoice)
+									@option("admin", p.T("ed.role.admin"), v.RoleChoice)
+								</select>
+							</div>
+							<div class="field">
+								<label for="confirm">{ p.T("ed.user.confirm") }</label>
+								<input class="input mono" id="confirm" name="confirm" value={ v.Confirm } autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={ v.Handle }/>
+								<p class="help">
+									if v.Role == "admin" {
+										{ p.T("ed.user.confirm.from") }
+									} else {
+										{ p.T("ed.user.confirm.to") }
+									}
+								</p>
+							</div>
+							<button class="btn" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("ed.user.role.set") }</button>
+						</form>
+					</section>
+					<section class="card stack-sm">
+						<h2 class="label">{ p.T("ed.user.sec.access") }</h2>
+						<form method="post" action={ userURL(v.ID, "/password") }>
+							<details class="confirm">
+								<summary class="btn btn-sm">{ p.T("ed.user.reset") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.user.reset.text") }</p>
+									<button class="btn btn-danger btn-block" type="submit">{ p.T("ed.user.reset.confirm") }</button>
+								</div>
+							</details>
+						</form>
+						<form method="post" action={ userURL(v.ID, "/signout") }>
+							<details class="confirm">
+								<summary class="btn btn-sm">{ p.T("ed.user.signout") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.user.signout.text") }</p>
+									<button class="btn btn-danger btn-block" type="submit">{ p.T("ed.user.signout.confirm") }</button>
+								</div>
+							</details>
+						</form>
+						if v.Active {
+							<form method="post" action={ userURL(v.ID, "/block") }>
+								<details class="confirm">
+									<summary class="btn btn-sm btn-danger">{ p.T("ed.user.block") }…</summary>
+									<div class="stack-sm">
+										<p class="small">{ p.T("ed.user.block.text") }</p>
+										<button class="btn btn-danger btn-block" type="submit">{ p.T("ed.user.block.confirm") }</button>
+									</div>
+								</details>
+							</form>
+						} else {
+							<form method="post" action={ userURL(v.ID, "/unblock") }>
+								<p class="small">{ p.T("ed.user.unblock.text") }</p>
+								<button class="btn" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("ed.user.unblock") }</button>
+							</form>
+						}
+					</section>
+				</div>
+			}
+		</div>
+		<section class="card stack-sm">
+			<h2 class="label">{ p.T("ed.user.sec.history") }</h2>
+			if len(v.History) == 0 {
+				<p class="muted small">{ p.T("ed.user.history.none") }</p>
+			} else {
+				<ul class="items">
+					for _, e := range v.History {
+						<li>
+							<span class="grow">{ e.Text }<br/><span class="xs muted">{ e.At } · { e.Actor }</span></span>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+	}
+}

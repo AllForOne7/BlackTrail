@@ -112,6 +112,20 @@ type Store interface {
 	// Catalog lists every published task of a published topic in the order of the
 	// path, with the counts of the person (zeros for userID 0).
 	Catalog(ctx context.Context, userID int64) ([]CatalogTask, error)
+	TaskFiles(ctx context.Context, taskID int64) ([]File, error)
+	// FileForDownload returns a file of a published task, or ErrNotFound.
+	FileForDownload(ctx context.Context, slug string, fileID int64) (File, error)
+	// ArticleImageForView returns a picture of a published article, or ErrNotFound.
+	ArticleImageForView(ctx context.Context, slug string, imageID int64) (Image, error)
+	// TaskArticles returns the published articles a task asks to read first, with
+	// their texts (for the reading time).
+	TaskArticles(ctx context.Context, taskID int64) ([]Article, error)
+	PublishedArticle(ctx context.Context, slug string) (Article, error)
+	ArticleTaskSlugs(ctx context.Context, articleID int64) ([]string, error)
+	// Topics returns every published topic, in the order of its track, without tasks.
+	Topics(ctx context.Context) ([]Topic, error)
+	// TopicArticles returns the published articles of published topics, in order.
+	TopicArticles(ctx context.Context) ([]TopicArticle, error)
 }
 
 // Options are the dependencies of Service.
@@ -198,6 +212,10 @@ type Page struct {
 	Prev, Next *Link
 	// Guest is true when nobody is signed in. A guest gets the condition only.
 	Guest bool
+	// Files are shown to a signed-in person only.
+	Files []File
+	// Articles to read first, for everybody.
+	Articles []ArticleRef
 }
 
 // Page loads the task for slug. userID is 0 for a guest, who does not get the
@@ -268,6 +286,22 @@ func (s *Service) Page(ctx context.Context, slug string, userID int64) (Page, er
 	}
 	if pg.Prev, pg.Next, err = s.store.Neighbours(ctx, task); err != nil {
 		return Page{}, err
+	}
+	if userID != 0 {
+		if pg.Files, err = s.store.TaskFiles(ctx, task.ID); err != nil {
+			return Page{}, err
+		}
+		for i := range pg.Files {
+			pg.Files[i].Key = "" // where the bytes are is nobody's business
+		}
+	}
+	arts, err := s.store.TaskArticles(ctx, task.ID)
+	if err != nil {
+		return Page{}, err
+	}
+	for _, a := range arts {
+		pg.Articles = append(pg.Articles, ArticleRef{Slug: a.Slug, Title: a.Title,
+			WordsEN: len(strings.Fields(a.Body.EN)), WordsUK: len(strings.Fields(a.Body.UK))})
 	}
 	return pg, nil
 }

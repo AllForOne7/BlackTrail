@@ -338,3 +338,14 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .public-top nav a[aria-current=page] { color:var(--text); font-weight:600 }
 @media (min-width:1080px) { .filters > summary { display:none } .filters[open] > summary { margin:0 } }
 @media (max-width:719px) { .public-top nav { display:flex; margin:0 } .public-top .logo { margin-right:0 } .public-top .grow { display:none } .public-top nav { margin-right:auto; margin-left:var(--sp-2) } }
+
+/* ---------- article ---------- */
+.toc-sub { padding-left:var(--sp-4) }
+.prose h2[id], .prose h3[id] { scroll-margin-top:var(--sp-5) }
+article.prose { max-width:none }
+.prose img { max-width:100%; height:auto }
+
+/* ---------- track switch made of links ---------- */
+.segment a.seg { display:inline-flex; align-items:center; gap:var(--sp-2); min-height:42px; padding:0 var(--sp-4); background:var(--s1); color:var(--muted); text-decoration:none }
+.segment a.seg[aria-current=page] { background:var(--accent); color:var(--on-accent) }
+.segment a.seg:not([aria-current]):hover { color:var(--text) }

@@ -150,3 +150,101 @@ func (s *Store) Catalog(ctx context.Context, userID int64) ([]learn.CatalogTask,
 	}
 	return out, nil
 }
+
+func (s *Store) TaskFiles(ctx context.Context, taskID int64) ([]learn.File, error) {
+	rows, err := s.q.TaskFileList(ctx, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("listing files: %w", err)
+	}
+	out := make([]learn.File, len(rows))
+	for i, r := range rows {
+		out[i] = learn.File{ID: r.ID, Name: r.Name, Size: r.Size}
+	}
+	return out, nil
+}
+
+func (s *Store) FileForDownload(ctx context.Context, slug string, fileID int64) (learn.File, error) {
+	r, err := s.q.FileForDownload(ctx, dbq.FileForDownloadParams{Slug: slug, ID: fileID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.File{}, learn.ErrNotFound
+	}
+	if err != nil {
+		return learn.File{}, fmt.Errorf("finding a file: %w", err)
+	}
+	return learn.File{ID: r.ID, Name: r.Name, Size: r.Size, Key: r.StorageKey}, nil
+}
+
+func (s *Store) ArticleImageForView(ctx context.Context, slug string, imageID int64) (learn.Image, error) {
+	r, err := s.q.ArticleImageForView(ctx, dbq.ArticleImageForViewParams{Slug: slug, ID: imageID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.Image{}, learn.ErrNotFound
+	}
+	if err != nil {
+		return learn.Image{}, fmt.Errorf("finding an image: %w", err)
+	}
+	return learn.Image{ID: r.ID, ContentType: r.ContentType, Size: r.Size, Key: r.StorageKey}, nil
+}
+
+func (s *Store) TaskArticles(ctx context.Context, taskID int64) ([]learn.Article, error) {
+	rows, err := s.q.TaskArticles(ctx, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("listing articles of a task: %w", err)
+	}
+	out := make([]learn.Article, len(rows))
+	for i, r := range rows {
+		out[i] = learn.Article{Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, Body: learn.Text{EN: r.BodyEn, UK: r.BodyUk}}
+	}
+	return out, nil
+}
+
+func (s *Store) PublishedArticle(ctx context.Context, slug string) (learn.Article, error) {
+	r, err := s.q.PublishedArticle(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.Article{}, learn.ErrNotFound
+	}
+	if err != nil {
+		return learn.Article{}, fmt.Errorf("finding an article: %w", err)
+	}
+	return learn.Article{
+		ID: r.ID, Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, Body: learn.Text{EN: r.BodyEn, UK: r.BodyUk},
+		TopicSlug: r.TopicSlug, Track: r.Track, TopicTitle: learn.Text{EN: r.TopicTitleEn, UK: r.TopicTitleUk},
+	}, nil
+}
+
+func (s *Store) ArticleTaskSlugs(ctx context.Context, articleID int64) ([]string, error) {
+	slugs, err := s.q.ArticleTaskSlugs(ctx, articleID)
+	if err != nil {
+		return nil, fmt.Errorf("listing tasks of an article: %w", err)
+	}
+	return slugs, nil
+}
+
+func (s *Store) Topics(ctx context.Context) ([]learn.Topic, error) {
+	rows, err := s.q.PublishedTopics(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing topics: %w", err)
+	}
+	out := make([]learn.Topic, len(rows))
+	for i, r := range rows {
+		out[i] = learn.Topic{
+			Slug: r.Slug, Track: r.Track, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk},
+			Description: learn.Text{EN: r.DescriptionEn, UK: r.DescriptionUk},
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) TopicArticles(ctx context.Context) ([]learn.TopicArticle, error) {
+	rows, err := s.q.TopicArticles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing articles of topics: %w", err)
+	}
+	out := make([]learn.TopicArticle, len(rows))
+	for i, r := range rows {
+		out[i] = learn.TopicArticle{
+			TopicSlug:  r.TopicSlug,
+			ArticleRef: learn.ArticleRef{Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, WordsEN: int(r.WordsEn), WordsUK: int(r.WordsUk)},
+		}
+	}
+	return out, nil
+}

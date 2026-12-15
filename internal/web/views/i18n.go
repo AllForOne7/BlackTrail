@@ -19,6 +19,19 @@ type Page struct {
 	Theme string // "light", "dark" or empty for the system setting
 	Path  string // current address, to come back after changing preferences
 	User  *User  // nil for a guest
+	// Version gives the version of a static file for its address; nil in tests.
+	Version func(name string) string
+}
+
+// Asset is the address of a static file. It carries the version of the file, so
+// that a changed file is fetched again and an unchanged one is kept.
+func (p Page) Asset(name string) string {
+	if p.Version != nil {
+		if v := p.Version(name); v != "" {
+			return "/static/" + name + "?v=" + v
+		}
+	}
+	return "/static/" + name
 }
 
 // AuthForm is what the sign-up and sign-in forms show. Texts are keys, and the
@@ -39,6 +52,12 @@ func (p Page) T(key string) string {
 		return text
 	}
 	return key
+}
+
+// Has tells whether there is a text for key in the language of the page.
+func (p Page) Has(key string) bool {
+	_, ok := Texts[p.Lang][key]
+	return ok
 }
 
 // Tf is T with the values filled in.

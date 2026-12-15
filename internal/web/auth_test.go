@@ -655,8 +655,8 @@ func TestPagesAreNotCached(t *testing.T) {
 	if got := ts.do(withSession(httptest.NewRequest("GET", "/me", nil), plainSessionCookie, token)).Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("/me: Cache-Control %q", got)
 	}
-	if got := ts.do(httptest.NewRequest("GET", "/static/app.css", nil)).Header().Get("Cache-Control"); !strings.Contains(got, "max-age") {
-		t.Errorf("static files should be cached, got %q", got)
+	if got := ts.do(httptest.NewRequest("GET", "/static/app.css", nil)).Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("an unversioned static address must be revalidated, got %q", got)
 	}
 }
 

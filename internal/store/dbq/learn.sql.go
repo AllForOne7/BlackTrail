@@ -53,6 +53,67 @@ func (q *Queries) ActiveQuestions(ctx context.Context, taskID int64) ([]ActiveQu
 	return items, nil
 }
 
+const articleImageForView = `-- name: ArticleImageForView :one
+SELECT i.id, i.content_type, i.size, i.storage_key
+FROM article_images i
+JOIN articles a ON a.id = i.article_id
+WHERE a.slug = $1 AND i.id = $2 AND a.status = 'published'
+`
+
+type ArticleImageForViewParams struct {
+	Slug string
+	ID   int64
+}
+
+type ArticleImageForViewRow struct {
+	ID          int64
+	ContentType string
+	Size        int64
+	StorageKey  string
+}
+
+// A picture is served only while its article is published.
+func (q *Queries) ArticleImageForView(ctx context.Context, arg ArticleImageForViewParams) (ArticleImageForViewRow, error) {
+	row := q.db.QueryRow(ctx, articleImageForView, arg.Slug, arg.ID)
+	var i ArticleImageForViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.ContentType,
+		&i.Size,
+		&i.StorageKey,
+	)
+	return i, err
+}
+
+const articleTaskSlugs = `-- name: ArticleTaskSlugs :many
+SELECT t.slug
+FROM task_articles ta
+JOIN tasks t ON t.id = ta.task_id
+JOIN topics tp ON tp.id = t.topic_id
+WHERE ta.article_id = $1 AND t.status = 'published' AND tp.status = 'published'
+ORDER BY t.position, t.id
+`
+
+func (q *Queries) ArticleTaskSlugs(ctx context.Context, articleID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, articleTaskSlugs, articleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const catalogTasks = `-- name: CatalogTasks :many
 SELECT t.slug, t.position, t.difficulty, t.title_en, t.title_uk, t.summary_en, t.summary_uk,
        tp.slug AS topic_slug, tp.track, tp.title_en AS topic_title_en, tp.title_uk AS topic_title_uk,
@@ -130,6 +191,39 @@ func (q *Queries) CatalogTasks(ctx context.Context, userID int64) ([]CatalogTask
 		return nil, err
 	}
 	return items, nil
+}
+
+const fileForDownload = `-- name: FileForDownload :one
+SELECT f.id, f.name, f.size, f.storage_key
+FROM task_files f
+JOIN tasks t ON t.id = f.task_id
+JOIN topics tp ON tp.id = t.topic_id
+WHERE t.slug = $1 AND f.id = $2 AND t.status = 'published' AND tp.status = 'published'
+`
+
+type FileForDownloadParams struct {
+	Slug string
+	ID   int64
+}
+
+type FileForDownloadRow struct {
+	ID         int64
+	Name       string
+	Size       int64
+	StorageKey string
+}
+
+// A file is served only while its task and topic are published.
+func (q *Queries) FileForDownload(ctx context.Context, arg FileForDownloadParams) (FileForDownloadRow, error) {
+	row := q.db.QueryRow(ctx, fileForDownload, arg.Slug, arg.ID)
+	var i FileForDownloadRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Size,
+		&i.StorageKey,
+	)
+	return i, err
 }
 
 const insertAttempt = `-- name: InsertAttempt :exec
@@ -245,6 +339,47 @@ func (q *Queries) PreviousTask(ctx context.Context, arg PreviousTaskParams) (Pre
 	return i, err
 }
 
+const publishedArticle = `-- name: PublishedArticle :one
+SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk,
+       COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
+       COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk
+FROM articles a
+LEFT JOIN topics tp ON tp.id = a.topic_id AND tp.status = 'published'
+WHERE a.slug = $1 AND a.status = 'published'
+`
+
+type PublishedArticleRow struct {
+	ID           int64
+	Slug         string
+	TitleEn      string
+	TitleUk      string
+	BodyEn       string
+	BodyUk       string
+	TopicSlug    string
+	Track        string
+	TopicTitleEn string
+	TopicTitleUk string
+}
+
+// The topic is shown only when it is published too.
+func (q *Queries) PublishedArticle(ctx context.Context, slug string) (PublishedArticleRow, error) {
+	row := q.db.QueryRow(ctx, publishedArticle, slug)
+	var i PublishedArticleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.TitleEn,
+		&i.TitleUk,
+		&i.BodyEn,
+		&i.BodyUk,
+		&i.TopicSlug,
+		&i.Track,
+		&i.TopicTitleEn,
+		&i.TopicTitleUk,
+	)
+	return i, err
+}
+
 const publishedTask = `-- name: PublishedTask :one
 
 SELECT t.id, t.slug, t.position, t.difficulty, t.title_en, t.title_uk, t.body_en, t.body_uk,
@@ -300,6 +435,48 @@ func (q *Queries) PublishedTask(ctx context.Context, slug string) (PublishedTask
 	return i, err
 }
 
+const publishedTopics = `-- name: PublishedTopics :many
+SELECT slug, track, title_en, title_uk, description_en, description_uk
+FROM topics WHERE status = 'published'
+ORDER BY track, position, id
+`
+
+type PublishedTopicsRow struct {
+	Slug          string
+	Track         string
+	TitleEn       string
+	TitleUk       string
+	DescriptionEn string
+	DescriptionUk string
+}
+
+func (q *Queries) PublishedTopics(ctx context.Context) ([]PublishedTopicsRow, error) {
+	rows, err := q.db.Query(ctx, publishedTopics)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublishedTopicsRow{}
+	for rows.Next() {
+		var i PublishedTopicsRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.Track,
+			&i.TitleEn,
+			&i.TitleUk,
+			&i.DescriptionEn,
+			&i.DescriptionUk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const questionForCheck = `-- name: QuestionForCheck :one
 SELECT q.id, q.task_id, q.answer_mac, t.slug AS task_slug
 FROM questions q
@@ -327,6 +504,78 @@ func (q *Queries) QuestionForCheck(ctx context.Context, id int64) (QuestionForCh
 	return i, err
 }
 
+const taskArticles = `-- name: TaskArticles :many
+SELECT a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk
+FROM task_articles ta
+JOIN articles a ON a.id = ta.article_id
+WHERE ta.task_id = $1 AND a.status = 'published'
+ORDER BY ta.position, a.id
+`
+
+type TaskArticlesRow struct {
+	Slug    string
+	TitleEn string
+	TitleUk string
+	BodyEn  string
+	BodyUk  string
+}
+
+func (q *Queries) TaskArticles(ctx context.Context, taskID int64) ([]TaskArticlesRow, error) {
+	rows, err := q.db.Query(ctx, taskArticles, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskArticlesRow{}
+	for rows.Next() {
+		var i TaskArticlesRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.TitleEn,
+			&i.TitleUk,
+			&i.BodyEn,
+			&i.BodyUk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskFileList = `-- name: TaskFileList :many
+SELECT id, name, size FROM task_files WHERE task_id = $1 ORDER BY id
+`
+
+type TaskFileListRow struct {
+	ID   int64
+	Name string
+	Size int64
+}
+
+func (q *Queries) TaskFileList(ctx context.Context, taskID int64) ([]TaskFileListRow, error) {
+	rows, err := q.db.Query(ctx, taskFileList, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskFileListRow{}
+	for rows.Next() {
+		var i TaskFileListRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const taskHints = `-- name: TaskHints :many
 SELECT id, text_en, text_uk
 FROM hints
@@ -350,6 +599,54 @@ func (q *Queries) TaskHints(ctx context.Context, taskID int64) ([]TaskHintsRow, 
 	for rows.Next() {
 		var i TaskHintsRow
 		if err := rows.Scan(&i.ID, &i.TextEn, &i.TextUk); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topicArticles = `-- name: TopicArticles :many
+SELECT a.slug, tp.slug AS topic_slug, a.title_en, a.title_uk,
+       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_en), ''), '\s+'), 1), 0)::int AS words_en,
+       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_uk), ''), '\s+'), 1), 0)::int AS words_uk
+FROM articles a
+JOIN topics tp ON tp.id = a.topic_id
+WHERE a.status = 'published' AND tp.status = 'published'
+ORDER BY tp.track, tp.position, tp.id, a.position, a.id
+`
+
+type TopicArticlesRow struct {
+	Slug      string
+	TopicSlug string
+	TitleEn   string
+	TitleUk   string
+	WordsEn   int32
+	WordsUk   int32
+}
+
+// Published articles of published topics, in the order of their topic; the
+// number of words gives the reading time without sending the texts.
+func (q *Queries) TopicArticles(ctx context.Context) ([]TopicArticlesRow, error) {
+	rows, err := q.db.Query(ctx, topicArticles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TopicArticlesRow{}
+	for rows.Next() {
+		var i TopicArticlesRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.TopicSlug,
+			&i.TitleEn,
+			&i.TitleUk,
+			&i.WordsEn,
+			&i.WordsUk,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

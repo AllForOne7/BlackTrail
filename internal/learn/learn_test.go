@@ -314,3 +314,20 @@ func TestNewServiceNeedsAKey(t *testing.T) {
 }
 
 func (f *fakeStore) Catalog(context.Context, int64) ([]CatalogTask, error) { return nil, nil }
+
+func (f *fakeStore) TaskFiles(context.Context, int64) ([]File, error) {
+	return []File{{ID: 1, Name: "a.txt", Size: 3, Key: "secretkeysecretkey"}}, nil
+}
+func (f *fakeStore) FileForDownload(context.Context, string, int64) (File, error) {
+	return File{}, ErrNotFound
+}
+func (f *fakeStore) ArticleImageForView(context.Context, string, int64) (Image, error) {
+	return Image{}, ErrNotFound
+}
+func (f *fakeStore) TaskArticles(context.Context, int64) ([]Article, error) { return nil, nil }
+func (f *fakeStore) PublishedArticle(context.Context, string) (Article, error) {
+	return Article{}, ErrNotFound
+}
+func (f *fakeStore) ArticleTaskSlugs(context.Context, int64) ([]string, error) { return nil, nil }
+func (f *fakeStore) Topics(context.Context) ([]Topic, error)                   { return nil, nil }
+func (f *fakeStore) TopicArticles(context.Context) ([]TopicArticle, error)     { return nil, nil }

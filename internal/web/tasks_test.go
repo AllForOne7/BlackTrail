@@ -12,10 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
 )
 
 type fakeLearn struct {
+	article learn.ArticlePage
+	track   learn.TrackPage
+	topic   learn.TopicPage
+	file    learn.File
+	image   learn.Image
 	catalog learn.Catalog
 	filter  learn.Filter
 	page    learn.Page
@@ -335,5 +341,231 @@ func TestHomeLeadsToTheCatalog(t *testing.T) {
 	ts := learnServer(&fakeLearn{})
 	if body := taskGet(ts, "/", false).Body.String(); !strings.Contains(body, `href="/tasks"`) {
 		t.Error("the home page must lead to the tasks")
+	}
+}
+
+func (f *fakeLearn) Article(_ context.Context, _ string, userID int64, _ string) (learn.ArticlePage, error) {
+	pg := f.article
+	pg.Guest = userID == 0
+	return pg, f.err
+}
+
+func (f *fakeLearn) File(context.Context, string, int64) (learn.File, error) { return f.file, f.err }
+func (f *fakeLearn) ArticleImage(context.Context, string, int64) (learn.Image, error) {
+	return f.image, f.err
+}
+
+func fileServer(t *testing.T, fl *fakeLearn, content string) *testServer {
+	t.Helper()
+	dir := files.New(t.TempDir())
+	key, _, err := dir.Save(strings.NewReader(content), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl.file.Key = key
+	ts := newTestServer(false)
+	ts.h = NewHandler(Options{Log: slog.New(slog.DiscardHandler), DB: pinger{}, Auth: ts.auth, Learn: fl, Files: dir})
+	ts.auth.signIn(token, "olena", "student")
+	return ts
+}
+
+func TestDownloadIsAnAttachmentOfNoType(t *testing.T) {
+	fl := &fakeLearn{file: learn.File{ID: 3, Name: "<img src=x onerror=1>.html"}}
+	ts := fileServer(t, fl, "<script>alert(1)</script>")
+	w := taskGet(ts, "/tasks/backup/files/3", true)
+	if w.Code != http.StatusOK || w.Body.String() != "<script>alert(1)</script>" {
+		t.Fatalf("%d %q", w.Code, w.Body.String())
+	}
+	h := w.Header()
+	if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" ||
+		!strings.HasPrefix(h.Get("Content-Disposition"), "attachment;") || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") ||
+		!strings.Contains(h.Get("Cache-Control"), "no-store") {
+		t.Errorf("headers: %v", h)
+	}
+	// Even a hostile name cannot break out of the header.
+	if strings.ContainsAny(h.Get("Content-Disposition"), "\r\n") {
+		t.Error("the name must not split the header")
+	}
+}
+
+func TestDownloadNeedsAnAccountAndAKnownFile(t *testing.T) {
+	fl := &fakeLearn{file: learn.File{ID: 3, Name: "a.txt"}}
+	ts := fileServer(t, fl, "data")
+	if w := taskGet(ts, "/tasks/backup/files/3", false); w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/login") || w.Body.Len() > 0 && strings.Contains(w.Body.String(), "data") {
+		t.Errorf("a guest: %d", w.Code)
+	}
+	for _, id := range []string{"0", "-1", "abc", "1e3", ""} {
+		if w := taskGet(ts, "/tasks/backup/files/"+id, true); w.Code != http.StatusNotFound {
+			t.Errorf("id %q: %d", id, w.Code)
+		}
+	}
+	fl.err = learn.ErrNotFound
+	if w := taskGet(ts, "/tasks/backup/files/3", true); w.Code != http.StatusNotFound {
+		t.Errorf("a file of another or hidden task: %d", w.Code)
+	}
+}
+
+func TestDownloadWithAMissingFileOnDiskIsOurError(t *testing.T) {
+	fl := &fakeLearn{file: learn.File{ID: 3, Name: "a.txt", Key: strings.Repeat("a", 32)}}
+	ts := newTestServer(false)
+	ts.h = NewHandler(Options{Log: slog.New(slog.DiscardHandler), DB: pinger{}, Auth: ts.auth, Learn: fl, Files: files.New(t.TempDir())})
+	ts.auth.signIn(token, "olena", "student")
+	if w := taskGet(ts, "/tasks/backup/files/3", true); w.Code != http.StatusInternalServerError {
+		t.Errorf("%d", w.Code)
+	}
+}
+
+func TestArticlePage(t *testing.T) {
+	fl := &fakeLearn{article: learn.ArticlePage{Minutes: 4,
+		Article: learn.Article{Slug: "robots", Title: learn.Text{UK: "Що розповідає robots.txt"}, TopicSlug: "paths", Track: "attack",
+			TopicTitle: learn.Text{UK: "Приховані шляхи"},
+			Body:       learn.Text{UK: "Вступ.\n\n## Як виглядає\n\nТекст.\n\n### Деталь\n\n<script>alert(1)</script>\n\n## Висновок"}},
+		Tasks: []learn.CatalogTask{{Slug: "backup", Difficulty: 2, Title: learn.Text{UK: "Забута копія"}, Questions: 1, Solved: 1}}}}
+	ts := learnServer(fl)
+	guest := taskGet(ts, "/articles/robots", false)
+	body := guest.Body.String()
+	if guest.Code != http.StatusOK {
+		t.Fatalf("%d", guest.Code)
+	}
+	for _, want := range []string{"4 хв читання", `<h2 id="h1">Як виглядає</h2>`, `<h3 id="h2">Деталь</h3>`, `href="#h1"`, `href="#h3"`, `href="/tasks/backup"`, "Зміст", "Забута копія"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<script>alert") {
+		t.Error("raw HTML of an article must be escaped")
+	}
+	if strings.Contains(body, "Розпочато") || strings.Contains(body, "Пройдено") {
+		t.Error("a guest has no status")
+	}
+	if student := taskGet(ts, "/articles/robots", true).Body.String(); !strings.Contains(student, "Пройдено") {
+		t.Error("a student sees the status of the linked task")
+	}
+	fl.err = learn.ErrNotFound
+	if w := taskGet(ts, "/articles/nope", false); w.Code != http.StatusNotFound {
+		t.Errorf("a missing article: %d", w.Code)
+	}
+}
+
+func TestArticleHeadingIdsAreOurs(t *testing.T) {
+	html, toc := renderDocument("## A {#evil}\n\n## B\n\n#### deep", true)
+	if len(toc) != 2 || toc[0].ID != "h1" || toc[1].ID != "h2" || strings.Contains(html, "evil") && strings.Contains(html, `id="evil"`) {
+		t.Errorf("%v %s", toc, html)
+	}
+	if _, toc := renderDocument("## A", false); toc != nil {
+		t.Error("without ids there is no table of contents")
+	}
+}
+
+func TestTaskPageShowsArticlesAndFiles(t *testing.T) {
+	pg := samplePage()
+	pg.Articles = []learn.ArticleRef{{Slug: "robots", Title: learn.Text{UK: "Що розповідає robots.txt"}, WordsUK: 450}}
+	pg.Files = []learn.File{{ID: 9, Name: "headers.txt", Size: 2048}}
+	ts := learnServer(&fakeLearn{page: pg})
+	guest := taskGet(ts, "/tasks/backup", false).Body.String()
+	if !strings.Contains(guest, "Спочатку прочитайте:") || !strings.Contains(guest, `href="/articles/robots"`) || !strings.Contains(guest, "3 хв") {
+		t.Error("a guest reads the article link too")
+	}
+	if strings.Contains(guest, "headers.txt") {
+		t.Error("a guest must not see the files")
+	}
+	user := taskGet(ts, "/tasks/backup", true).Body.String()
+	if !strings.Contains(user, `href="/tasks/backup/files/9"`) || !strings.Contains(user, "headers.txt") || !strings.Contains(user, "2 КБ") {
+		t.Error("a student sees the files with their size")
+	}
+}
+
+func (f *fakeLearn) Track(_ context.Context, track string, userID int64) (learn.TrackPage, error) {
+	pg := f.track
+	pg.Track, pg.Guest = track, userID == 0
+	return pg, f.err
+}
+
+func (f *fakeLearn) Topic(_ context.Context, _ string, userID int64) (learn.TopicPage, error) {
+	pg := f.topic
+	pg.Guest = userID == 0
+	return pg, f.err
+}
+
+func sampleTopics() []learn.Topic {
+	done := learn.CatalogTask{Slug: "first", Difficulty: 1, Points: 40, Title: learn.Text{UK: "Перший запит"}, Questions: 1, Solved: 1}
+	todo := learn.CatalogTask{Slug: "second", Difficulty: 2, Points: 100, Title: learn.Text{UK: "Забута копія"}, Questions: 1}
+	return []learn.Topic{
+		{Slug: "web", Track: "attack", Title: learn.Text{UK: "Як працює веб"}, Description: learn.Text{UK: "Основи <b>HTTP</b>"}, Tasks: []learn.CatalogTask{done}},
+		{Slug: "paths", Track: "attack", Title: learn.Text{UK: "Приховані шляхи"}, Tasks: []learn.CatalogTask{todo},
+			Articles: []learn.TopicArticle{{TopicSlug: "paths", ArticleRef: learn.ArticleRef{Slug: "robots", Title: learn.Text{UK: "Що розповідає robots.txt"}, WordsUK: 450}}}},
+	}
+}
+
+func TestTrackPage(t *testing.T) {
+	ts := learnServer(&fakeLearn{track: learn.TrackPage{Topics: sampleTopics(), Done: 1, Total: 2, Now: "paths"}})
+	student := taskGet(ts, "/tracks/attack", true)
+	body := student.Body.String()
+	if student.Code != http.StatusOK {
+		t.Fatalf("%d", student.Code)
+	}
+	for _, want := range []string{"Атака: знайди слабке місце", "Пройдено 1 з 2 завдань", `href="/topics/web"`, `href="/topics/paths"`,
+		`href="/tasks/first"`, `href="/articles/robots"`, `class="done"`, `class="now"`, "Пройдено", `aria-current="page"`, `href="/tracks/defence"`, "40 б."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<b>HTTP</b>") || !strings.Contains(body, "&lt;b&gt;HTTP&lt;/b&gt;") {
+		t.Error("the description of a topic is plain text")
+	}
+	guest := taskGet(ts, "/tracks/attack", false).Body.String()
+	if strings.Contains(guest, "<progress") || strings.Contains(guest, `class="done"`) || strings.Contains(guest, "state-done") {
+		t.Error("a guest has no progress")
+	}
+	if !strings.Contains(guest, `href="/tasks/first"`) {
+		t.Error("a guest still sees the tasks")
+	}
+}
+
+func TestTrackPageEmptyUnknownAndFailing(t *testing.T) {
+	fl := &fakeLearn{}
+	ts := learnServer(fl)
+	if w := taskGet(ts, "/tracks/defence", false); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Тут поки порожньо") {
+		t.Errorf("an empty track: %d", w.Code)
+	}
+	fl.err = learn.ErrNotFound
+	if w := taskGet(ts, "/tracks/nope", false); w.Code != http.StatusNotFound {
+		t.Errorf("unknown track: %d", w.Code)
+	}
+	fl.err = errors.New("db down")
+	w := taskGet(ts, "/tracks/attack", false)
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "db down") || strings.Contains(w.Body.String(), "Тут поки порожньо") {
+		t.Errorf("a failure is not an empty page: %d", w.Code)
+	}
+}
+
+func TestTopicPage(t *testing.T) {
+	tp := sampleTopics()[1]
+	ts := learnServer(&fakeLearn{topic: learn.TopicPage{Topic: tp}})
+	body := taskGet(ts, "/topics/paths", true).Body.String()
+	for _, want := range []string{"Приховані шляхи", `href="/tracks/attack"`, `href="/tasks/second"`, `href="/articles/robots"`, "3 хв читання", "0 з 1 пройдено", "Завдання", "Прочитати"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if guest := taskGet(ts, "/topics/paths", false).Body.String(); strings.Contains(guest, "пройдено") || strings.Contains(guest, "<progress") {
+		t.Error("a guest has no progress")
+	}
+	ts2 := learnServer(&fakeLearn{err: learn.ErrNotFound})
+	if w := taskGet(ts2, "/topics/nope", false); w.Code != http.StatusNotFound {
+		t.Errorf("%d", w.Code)
+	}
+	// A topic with nothing in it says so instead of showing empty boxes.
+	empty := learnServer(&fakeLearn{topic: learn.TopicPage{Topic: learn.Topic{Slug: "x", Track: "defence", Title: learn.Text{EN: "Only English"}}}})
+	b := taskGet(empty, "/topics/x", false).Body.String()
+	if !strings.Contains(b, "У цій темі ще немає завдань.") || !strings.Contains(b, "У цій темі ще немає статей.") || !strings.Contains(b, "†") {
+		t.Error("empty topic or the missing-translation mark")
+	}
+}
+
+func TestHomeLinksToTheTracks(t *testing.T) {
+	body := taskGet(learnServer(&fakeLearn{}), "/", false).Body.String()
+	if !strings.Contains(body, `href="/tracks/attack"`) || !strings.Contains(body, `href="/tracks/defence"`) {
+		t.Error("the home page must lead to both tracks")
 	}
 }

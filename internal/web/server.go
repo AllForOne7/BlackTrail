@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -36,6 +37,9 @@ type Options struct {
 	DB             Pinger
 	Auth           Authenticator // nil serves everybody as a guest
 	Learn          Learning      // nil: the task pages do not exist
+	Files          *files.Dir    // nil: files cannot be downloaded
+	Editor         Editing       // nil: the editor does not exist
+	People         Managing      // nil: the pages of accounts do not exist
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
 }
@@ -95,6 +99,11 @@ func (s *server) routes() []route {
 		{"GET", "/forgot", public, s.forgot},
 		{"GET", "/tasks", public, s.catalog},
 		{"GET", "/tasks/{slug}", public, s.task},
+		{"GET", "/tracks/{track}", public, s.track},
+		{"GET", "/topics/{slug}", public, s.topic},
+		{"GET", "/articles/{slug}", public, s.article},
+		{"GET", "/articles/{slug}/images/{id}", public, s.articleImage},
+		{"GET", "/tasks/{slug}/files/{id}", student, s.download},
 		{"POST", "/tasks/{slug}/answer", student, s.answer},
 		{"POST", "/tasks/{slug}/hint", student, s.openHint},
 		{"GET", "/me", student, s.me},
@@ -102,6 +111,37 @@ func (s *server) routes() []route {
 		{"POST", "/me/settings", student, s.settingsSave},
 		{"GET", passwordPath, student, s.passwordForm},
 		{"POST", passwordPath, student, s.passwordSave},
+		{"GET", "/admin", author, s.adminOverview},
+		{"GET", "/admin/topics", author, s.adminTopics},
+		{"GET", "/admin/topics/new", author, s.adminTopicNew},
+		{"POST", "/admin/topics", author, s.adminTopicCreate},
+		{"GET", "/admin/topics/{id}", author, s.adminTopicEdit},
+		{"POST", "/admin/topics/{id}", author, s.adminTopicSave},
+		{"POST", "/admin/topics/{id}/move", author, s.adminTopicMove},
+		{"GET", "/admin/tasks", author, s.adminTasks},
+		{"GET", "/admin/tasks/new", author, s.adminTaskNew},
+		{"POST", "/admin/tasks", author, s.adminTaskCreate},
+		{"GET", "/admin/tasks/{id}", author, s.adminTaskEdit},
+		{"POST", "/admin/tasks/{id}", author, s.adminTaskSave},
+		{"GET", "/admin/articles", author, s.adminArticles},
+		{"GET", "/admin/articles/new", author, s.adminArticleNew},
+		{"POST", "/admin/articles", author, s.adminArticleCreate},
+		{"GET", "/admin/articles/{id}", author, s.adminArticleEdit},
+		{"POST", "/admin/articles/{id}", author, s.adminArticleSave},
+		{"GET", "/admin/articles/{id}/images/{imageID}", author, s.adminArticleImage},
+		{"POST", "/admin/articles/{id}/images", author, s.adminImageAdd},
+		{"POST", "/admin/articles/{id}/images/{imageID}/delete", author, s.adminImageDelete},
+		{"POST", "/admin/tasks/{id}/files", author, s.adminFileAdd},
+		{"POST", "/admin/tasks/{id}/files/{fileID}/delete", author, s.adminFileDelete},
+		{"GET", "/admin/users", admin, s.adminUsers},
+		{"GET", "/admin/users/new", admin, s.adminUserNew},
+		{"POST", "/admin/users", admin, s.adminUserCreate},
+		{"GET", "/admin/users/{id}", admin, s.adminUser},
+		{"POST", "/admin/users/{id}/role", admin, s.adminUserRole},
+		{"POST", "/admin/users/{id}/block", admin, s.adminUserBlock},
+		{"POST", "/admin/users/{id}/unblock", admin, s.adminUserUnblock},
+		{"POST", "/admin/users/{id}/signout", admin, s.adminUserSignOut},
+		{"POST", "/admin/users/{id}/password", admin, s.adminUserPassword},
 		{"GET", "/healthz", open, s.healthz},
 		{"GET", "/readyz", open, s.readyz},
 		{"GET", "/static/*", open, func(w http.ResponseWriter, r *http.Request) {
@@ -109,8 +149,7 @@ func (s *server) routes() []route {
 				s.notFound(w, r)
 				return
 			}
-			w.Header().Set("Cache-Control", "public, max-age=3600")
-			static.ServeHTTP(w, r)
+			serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/static/"), static)
 		}},
 	}
 }
@@ -164,7 +203,19 @@ func (s *server) securityHeaders(next http.Handler) http.Handler {
 }
 
 func limitBody(next http.Handler) http.Handler {
-	return http.MaxBytesHandler(next, maxFormBytes)
+	small, large := http.MaxBytesHandler(next, maxFormBytes), http.MaxBytesHandler(next, maxEditorFormBytes)
+	uploads := http.MaxBytesHandler(next, maxUploadBytes)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case isUploadPath(r.URL.Path):
+			uploads.ServeHTTP(w, r)
+			return
+		case r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/"):
+			large.ServeHTTP(w, r)
+			return
+		}
+		small.ServeHTTP(w, r)
+	})
 }
 
 // logRequests records the request without query, body or cookies.

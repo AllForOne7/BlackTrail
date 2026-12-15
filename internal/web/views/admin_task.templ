@@ -1,0 +1,511 @@
+package views
+
+import "strconv"
+
+func taskHeading(p Page, f TaskForm) string {
+	if f.ID == 0 {
+		return p.T("ed.new.task")
+	}
+	if f.TitleForHeading != "" {
+		return f.TitleForHeading
+	}
+	return p.T("ed.nav.tasks")
+}
+
+func taskAction(f TaskForm) templ.SafeURL {
+	if f.ID == 0 {
+		return "/admin/tasks"
+	}
+	return templ.SafeURL("/admin/tasks/" + strconv.FormatInt(f.ID, 10))
+}
+
+// pairInput is a one-line field in both languages, side by side.
+templ pairInput(p Page, label, name, uk, en string, errs map[string]string, max int, help string) {
+	<div class="split">
+		<div class="field">
+			<label for={ name + "_uk" }>{ label } · UK</label>
+			<input
+				class="input"
+				id={ name + "_uk" }
+				name={ name + "_uk" }
+				value={ uk }
+				lang="uk"
+				if max > 0 {
+					maxlength={ strconv.Itoa(max) }
+				}
+				if errs[name] != "" {
+					aria-invalid="true"
+					aria-describedby={ name + "-e" }
+				}
+			/>
+		</div>
+		<div class="field">
+			<label for={ name + "_en" }>{ label } · EN</label>
+			<input
+				class="input"
+				id={ name + "_en" }
+				name={ name + "_en" }
+				value={ en }
+				lang="en"
+				if max > 0 {
+					maxlength={ strconv.Itoa(max) }
+				}
+				if errs[name] != "" {
+					aria-invalid="true"
+					aria-describedby={ name + "-e" }
+				}
+			/>
+		</div>
+	</div>
+	if errs[name] != "" {
+		<p class="error" id={ name + "-e" }><span aria-hidden="true">✕</span> { p.T(errs[name]) }</p>
+	} else if help != "" {
+		<p class="help">{ help }</p>
+	}
+}
+
+// pairText is a long field in both languages, side by side.
+templ pairText(p Page, label, name, uk, en string, rows int, errs map[string]string, help string) {
+	<div class="split">
+		<div class="field">
+			<label for={ name + "_uk" }>{ label } · UK</label>
+			<textarea
+				class="input mono md-area"
+				id={ name + "_uk" }
+				name={ name + "_uk" }
+				rows={ strconv.Itoa(rows) }
+				lang="uk"
+				if errs[name] != "" {
+					aria-invalid="true"
+					aria-describedby={ name + "-e" }
+				}
+			>{ uk }</textarea>
+		</div>
+		<div class="field">
+			<label for={ name + "_en" }>{ label } · EN</label>
+			<textarea
+				class="input mono md-area"
+				id={ name + "_en" }
+				name={ name + "_en" }
+				rows={ strconv.Itoa(rows) }
+				lang="en"
+				if errs[name] != "" {
+					aria-invalid="true"
+					aria-describedby={ name + "-e" }
+				}
+			>{ en }</textarea>
+		</div>
+	</div>
+	if errs[name] != "" {
+		<p class="error" id={ name + "-e" }><span aria-hidden="true">✕</span> { p.T(errs[name]) }</p>
+	} else if help != "" {
+		<p class="help">{ help }</p>
+	}
+}
+
+templ AdminTaskFormPage(p Page, f TaskForm) {
+	@adminShell(p, taskHeading(p, f), "tasks") {
+		<p class="crumbs"><a href="/admin/tasks">← { p.T("ed.nav.tasks") }</a></p>
+		<div class="page-head">
+			<div class="row">
+				<h1>{ taskHeading(p, f) }</h1>
+				if f.ID != 0 {
+					@adminStatus(p, f.Status)
+				}
+			</div>
+		</div>
+		@flash(p, f.Flash)
+		@formBanner(p, f.Banner, f.Kind)
+		if f.Status == "published" && f.Solvers > 0 {
+			<p class="alert alert-warn" role="note">@icon("eye")<span>{ p.Tf("ed.published.note", f.Solvers) }</span></p>
+		} else if f.Status == "published" {
+			<p class="alert alert-warn" role="note">@icon("eye")<span>{ p.T("ed.published.live") }</span></p>
+		}
+		if f.Status == "archived" {
+			<p class="alert alert-warn" role="note">@icon("warn")<span>{ p.T("ed.archived.note") }</span></p>
+		}
+		<form method="post" action={ taskAction(f) } class="editor ed-a" novalidate>
+			<input type="hidden" name="version" value={ f.Version }/>
+			<button class="sr" type="submit" name="action" value="save" tabindex="-1">{ p.T("ed.save") }</button>
+			<div class="stack">
+				<fieldset class="stack" disabled?={ f.Status == "archived" }>
+					<section class="card stack">
+						<h2 class="label">{ p.T("ed.sec.basic") }</h2>
+						@pairInput(p, p.T("ed.title"), "title", f.TitleUK, f.TitleEN, f.Errors, 200, "")
+						<div class="split">
+							<div class="field">
+								<label for="topic">{ p.T("ed.col.topic") }</label>
+								<select
+									class="input"
+									id="topic"
+									name="topic"
+									if f.Errors["topic"] != "" {
+										aria-invalid="true"
+										aria-describedby="topic-e"
+									}
+								>
+									<option value="0">{ p.T("ed.topic.none") }</option>
+									for _, t := range f.Topics {
+										<option
+											value={ strconv.FormatInt(t.ID, 10) }
+											if t.ID == f.TopicID {
+												selected
+											}
+										>{ t.Title }</option>
+									}
+								</select>
+								@fieldError(p, "topic-e", f.Errors, "topic")
+							</div>
+							<div class="field">
+								<label for="difficulty">{ p.T("ed.col.difficulty") }</label>
+								<select class="input" id="difficulty" name="difficulty">
+									@option("1", p.T("task.diff.1"), strconv.Itoa(f.Difficulty))
+									@option("2", p.T("task.diff.2"), strconv.Itoa(f.Difficulty))
+									@option("3", p.T("task.diff.3"), strconv.Itoa(f.Difficulty))
+								</select>
+								@fieldError(p, "difficulty-e", f.Errors, "difficulty")
+							</div>
+						</div>
+						<div class="field">
+							<label for="slug">{ p.T("ed.slug") }</label>
+							<input
+								class="input mono"
+								id="slug"
+								name="slug"
+								value={ f.Slug }
+								maxlength="80"
+								readonly?={ f.SlugLocked }
+								autocomplete="off"
+								spellcheck="false"
+								if f.Errors["slug"] != "" {
+									aria-invalid="true"
+									aria-describedby="slug-e"
+								}
+							/>
+							if f.Errors["slug"] != "" {
+								<p class="error" id="slug-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["slug"]) }</p>
+							} else if f.SlugLocked {
+								<p class="help">{ p.T("ed.locked.help") }</p>
+							} else {
+								<p class="help">{ p.T("ed.slug.help") }</p>
+							}
+						</div>
+						@pairInput(p, p.T("ed.summary"), "summary", f.SummaryUK, f.SummaryEN, f.Errors, 200, p.T("ed.summary.help"))
+						@pairText(p, p.T("ed.body"), "body", f.BodyUK, f.BodyEN, 10, f.Errors, p.T("ed.md.help"))
+						@pairText(p, p.T("ed.steps"), "steps", f.StepsUK, f.StepsEN, 5, f.Errors, "")
+						<div class="field">
+							<label for="connection">{ p.T("ed.connection") }</label>
+							<input class="input mono" id="connection" name="connection" value={ f.Connection } maxlength="500" autocomplete="off" spellcheck="false"/>
+							<p class="help">{ p.T("ed.connection.help") }</p>
+						</div>
+					</section>
+					<section class="card stack">
+						<div class="card-head">
+							<h2 class="label">{ p.T("ed.sec.questions") }</h2>
+							<span class="chip">{ p.Points(f.TotalPoints) }</span>
+						</div>
+						@fieldError(p, "questions-e", f.Errors, "questions")
+						for _, q := range f.Questions {
+							@questionBlock(p, q, f.Errors)
+						}
+						<p class="help">{ p.T("ed.questions.help") }</p>
+					</section>
+					<section class="card stack">
+						<h2 class="label">{ p.T("ed.sec.hints") }</h2>
+						@fieldError(p, "hints-e", f.Errors, "hints")
+						for _, h := range f.Hints {
+							@hintBlock(p, h, f.Errors)
+						}
+						<p class="help">{ p.T("ed.hints.help") }</p>
+					</section>
+				</fieldset>
+				@filesCard(p, f)
+			</div>
+			<aside class="stack pub-panel">
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("ed.sec.publish") }</h2>
+					<ul class="items small check-list">
+						for _, c := range f.Checks {
+							<li>
+								if c.OK {
+									<span class="ok">@icon("check")</span>
+								} else if c.Warn {
+									<span class="warn">@icon("warn")</span>
+								} else {
+									<span class="muted">@icon("x")</span>
+								}
+								<span class="grow">{ c.Text }</span>
+							</li>
+						}
+					</ul>
+					<div class="stack-sm">
+						switch f.Status {
+							case "archived":
+								<button class="btn btn-primary btn-block" type="submit" name="action" value="restore">{ p.T("ed.restore") }</button>
+							case "published":
+								<button class="btn btn-primary btn-block" type="submit" name="action" value="save">{ p.T("ed.save.changes") }</button>
+								<button class="btn btn-block" type="submit" name="action" value="unpublish">{ p.T("ed.unpublish") }</button>
+							default:
+								<button class="btn btn-block" type="submit" name="action" value="save">
+									if f.ID == 0 {
+										{ p.T("ed.create") }
+									} else {
+										{ p.T("ed.save.draft") }
+									}
+								</button>
+								<button class="btn btn-primary btn-block" type="submit" name="action" value="publish">{ p.T("ed.publish") }</button>
+						}
+					</div>
+				</section>
+				if f.ID != 0 {
+					<section class="card stack-sm">
+						<h2 class="label">{ p.T("ed.sec.about") }</h2>
+						<dl class="meta">
+							<dt>{ p.T("ed.col.author") }</dt>
+							<dd>{ f.Author }</dd>
+							<dt>{ p.T("ed.created") }</dt>
+							<dd>{ f.Created }</dd>
+							<dt>{ p.T("ed.col.updated") }</dt>
+							<dd>{ f.Updated }</dd>
+						</dl>
+						if f.Status != "archived" {
+							<details class="confirm">
+								<summary class="btn btn-sm btn-danger">{ p.T("ed.archive") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.archive.text") }</p>
+									<button class="btn btn-danger btn-block" type="submit" name="action" value="archive">{ p.T("ed.archive.confirm") }</button>
+								</div>
+							</details>
+						}
+						if f.Status == "draft" && f.Solvers == 0 {
+							<details class="confirm">
+								<summary class="btn btn-sm btn-danger">{ p.T("ed.delete") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.delete.text") }</p>
+									<button class="btn btn-danger btn-block" type="submit" name="action" value="delete">{ p.T("ed.delete.confirm") }</button>
+								</div>
+							</details>
+						}
+					</section>
+				}
+			</aside>
+		</form>
+		if f.FilesEditable {
+			<form id="file-upload" method="post" action={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(f.ID, 10) + "/files") } enctype="multipart/form-data"></form>
+			<form id="file-ops" method="post"></form>
+		}
+	}
+}
+
+// filesCard lists the files of a task and takes a new one. Its controls belong
+// to the two small forms after the main one (the form attribute), because a
+// form cannot sit inside another.
+templ filesCard(p Page, f TaskForm) {
+	<section class="card stack-sm" id="files">
+		<h2 class="label">{ p.T("ed.sec.files") }</h2>
+		if f.ID == 0 {
+			<p class="muted small">{ p.T("ed.files.new") }</p>
+		} else {
+			if len(f.Files) == 0 {
+				<p class="muted small">{ p.T("ed.files.none") }</p>
+			} else {
+				<ul class="items">
+					for _, fl := range f.Files {
+						<li>
+							@icon("file")
+							<span class="grow">
+								<span class="mono small">{ fl.Name }</span>
+								<br/>
+								<span class="xs muted">{ fl.Size } · { fl.Added }</span>
+							</span>
+							if f.FilesEditable {
+								<details class="confirm">
+									<summary class="btn btn-sm btn-danger">{ p.T("ed.file.delete") }…</summary>
+									<div class="stack-sm">
+										<p class="small">{ p.T("ed.file.delete.text") }</p>
+										<button
+											class="btn btn-danger btn-block"
+											type="submit"
+											form="file-ops"
+											formmethod="post"
+											formaction={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(f.ID, 10) + "/files/" + strconv.FormatInt(fl.ID, 10) + "/delete") }
+										>{ p.T("ed.file.delete.confirm") }</button>
+									</div>
+								</details>
+							}
+						</li>
+					}
+				</ul>
+			}
+			if f.FilesEditable {
+				<div class="field">
+					<label for="file">{ p.T("ed.file.choose") }</label>
+					<input class="input" id="file" type="file" name="file" form="file-upload" required/>
+				</div>
+				<button class="btn" type="submit" form="file-upload">
+					@icon("plus")
+					{ p.T("ed.file.add") }
+				</button>
+				<p class="help">{ p.T("ed.files.help") }</p>
+			}
+		}
+	</section>
+}
+
+templ questionBlock(p Page, q QuestionRow, errs map[string]string) {
+	<div class="question stack-sm">
+		<div class="row between">
+			<h3>{ p.Tf("ed.question.n", q.N+1) }</h3>
+			if q.ID != 0 || q.Remove {
+				<label class="check">
+					<input type="checkbox" name={ QField(q.N, "remove") } value="1" checked?={ q.Remove }/>
+					<span>{ p.T("ed.question.remove") }</span>
+				</label>
+			}
+		</div>
+		<input type="hidden" name={ QField(q.N, "id") } value={ strconv.FormatInt(q.ID, 10) }/>
+		<div class="split">
+			<div class="field">
+				<label for={ QField(q.N, "prompt_uk") }>{ p.T("ed.question.prompt") } · UK</label>
+				<input
+					class="input"
+					id={ QField(q.N, "prompt_uk") }
+					name={ QField(q.N, "prompt_uk") }
+					value={ q.PromptUK }
+					lang="uk"
+					if errs[QField(q.N, "prompt")] != "" {
+						aria-invalid="true"
+						aria-describedby={ QField(q.N, "prompt") + "-e" }
+					}
+				/>
+			</div>
+			<div class="field">
+				<label for={ QField(q.N, "prompt_en") }>{ p.T("ed.question.prompt") } · EN</label>
+				<input
+					class="input"
+					id={ QField(q.N, "prompt_en") }
+					name={ QField(q.N, "prompt_en") }
+					value={ q.PromptEN }
+					lang="en"
+					if errs[QField(q.N, "prompt")] != "" {
+						aria-invalid="true"
+						aria-describedby={ QField(q.N, "prompt") + "-e" }
+					}
+				/>
+			</div>
+		</div>
+		@fieldError(p, QField(q.N, "prompt")+"-e", errs, QField(q.N, "prompt"))
+		if q.HasAnswer {
+			<div class="secret">
+				<span class="chip chip-ok">
+					@icon("lock")
+					{ p.T("ed.answer.saved") }
+				</span>
+				<span class="xs muted">{ p.T("ed.answer.hidden") }</span>
+			</div>
+			<details class="replace">
+				<summary class="btn btn-sm">{ p.T("ed.answer.replace") }</summary>
+				<div class="field">
+					<label for={ QField(q.N, "answer") }>{ p.T("ed.answer.new") }</label>
+					<input
+						class="input mono"
+						id={ QField(q.N, "answer") }
+						name={ QField(q.N, "answer") }
+						autocomplete="off"
+						spellcheck="false"
+						maxlength="512"
+						placeholder={ q.Format }
+					/>
+					<p class="help">{ p.T("ed.answer.replace.help") }</p>
+				</div>
+			</details>
+		} else {
+			<div class="field">
+				<label for={ QField(q.N, "answer") }>{ p.T("ed.answer") }</label>
+				<input
+					class="input mono"
+					id={ QField(q.N, "answer") }
+					name={ QField(q.N, "answer") }
+					autocomplete="off"
+					spellcheck="false"
+					maxlength="512"
+					placeholder={ q.Format }
+					if errs[QField(q.N, "answer")] != "" {
+						aria-invalid="true"
+						aria-describedby={ QField(q.N, "answer") + "-e" }
+					}
+				/>
+				if errs[QField(q.N, "answer")] == "" {
+					<p class="help">{ p.T("ed.answer.help") }</p>
+				}
+				@fieldError(p, QField(q.N, "answer")+"-e", errs, QField(q.N, "answer"))
+			</div>
+		}
+		if errs[QField(q.N, "answer")] != "" && q.HasAnswer {
+			@fieldError(p, QField(q.N, "answer")+"-e", errs, QField(q.N, "answer"))
+		}
+		<div class="split">
+			<div class="field">
+				<label for={ QField(q.N, "points") }>{ p.T("ed.question.points") }</label>
+				<input
+					class="input num"
+					id={ QField(q.N, "points") }
+					name={ QField(q.N, "points") }
+					type="number"
+					min="1"
+					max="1000"
+					inputmode="numeric"
+					value={ q.Points }
+					if errs[QField(q.N, "points")] != "" {
+						aria-invalid="true"
+						aria-describedby={ QField(q.N, "points") + "-e" }
+					}
+				/>
+				@fieldError(p, QField(q.N, "points")+"-e", errs, QField(q.N, "points"))
+			</div>
+			<div class="field">
+				<label for={ QField(q.N, "format") }>{ p.T("ed.question.format") }</label>
+				<input class="input mono" id={ QField(q.N, "format") } name={ QField(q.N, "format") } value={ q.Format } maxlength="100" autocomplete="off"/>
+			</div>
+		</div>
+		if q.Solves > 0 {
+			<p class="help">{ p.Tf("ed.question.solved", q.Solves) }</p>
+		}
+	</div>
+}
+
+templ hintBlock(p Page, h HintRow, errs map[string]string) {
+	<div class="question stack-sm">
+		<div class="row between">
+			<h3>{ p.Tf("ed.hint.n", h.N+1) }</h3>
+			if h.ID != 0 || h.Remove {
+				<label class="check">
+					<input type="checkbox" name={ HField(h.N, "remove") } value="1" checked?={ h.Remove }/>
+					<span>{ p.T("ed.hint.remove") }</span>
+				</label>
+			}
+		</div>
+		<input type="hidden" name={ HField(h.N, "id") } value={ strconv.FormatInt(h.ID, 10) }/>
+		<div class="split">
+			<div class="field">
+				<label for={ HField(h.N, "text_uk") }>{ p.T("ed.hint.text") } · UK</label>
+				<textarea
+					class="input"
+					id={ HField(h.N, "text_uk") }
+					name={ HField(h.N, "text_uk") }
+					rows="2"
+					lang="uk"
+					if errs[HField(h.N, "text")] != "" {
+						aria-invalid="true"
+						aria-describedby={ HField(h.N, "text") + "-e" }
+					}
+				>{ h.TextUK }</textarea>
+			</div>
+			<div class="field">
+				<label for={ HField(h.N, "text_en") }>{ p.T("ed.hint.text") } · EN</label>
+				<textarea class="input" id={ HField(h.N, "text_en") } name={ HField(h.N, "text_en") } rows="2" lang="en">{ h.TextEN }</textarea>
+			</div>
+		</div>
+		@fieldError(p, HField(h.N, "text")+"-e", errs, HField(h.N, "text"))
+	</div>
+}

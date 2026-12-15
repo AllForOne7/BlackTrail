@@ -99,3 +99,61 @@ LEFT JOIN LATERAL (
 ) s ON true
 WHERE t.status = 'published' AND tp.status = 'published'
 ORDER BY tp.track, tp.position, tp.id, t.position, t.id;
+
+-- name: TaskFileList :many
+SELECT id, name, size FROM task_files WHERE task_id = @task_id ORDER BY id;
+
+-- name: FileForDownload :one
+-- A file is served only while its task and topic are published.
+SELECT f.id, f.name, f.size, f.storage_key
+FROM task_files f
+JOIN tasks t ON t.id = f.task_id
+JOIN topics tp ON tp.id = t.topic_id
+WHERE t.slug = @slug AND f.id = @id AND t.status = 'published' AND tp.status = 'published';
+
+-- name: ArticleImageForView :one
+-- A picture is served only while its article is published.
+SELECT i.id, i.content_type, i.size, i.storage_key
+FROM article_images i
+JOIN articles a ON a.id = i.article_id
+WHERE a.slug = @slug AND i.id = @id AND a.status = 'published';
+
+-- name: TaskArticles :many
+SELECT a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk
+FROM task_articles ta
+JOIN articles a ON a.id = ta.article_id
+WHERE ta.task_id = @task_id AND a.status = 'published'
+ORDER BY ta.position, a.id;
+
+-- name: PublishedArticle :one
+-- The topic is shown only when it is published too.
+SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk,
+       COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
+       COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk
+FROM articles a
+LEFT JOIN topics tp ON tp.id = a.topic_id AND tp.status = 'published'
+WHERE a.slug = @slug AND a.status = 'published';
+
+-- name: ArticleTaskSlugs :many
+SELECT t.slug
+FROM task_articles ta
+JOIN tasks t ON t.id = ta.task_id
+JOIN topics tp ON tp.id = t.topic_id
+WHERE ta.article_id = @article_id AND t.status = 'published' AND tp.status = 'published'
+ORDER BY t.position, t.id;
+
+-- name: PublishedTopics :many
+SELECT slug, track, title_en, title_uk, description_en, description_uk
+FROM topics WHERE status = 'published'
+ORDER BY track, position, id;
+
+-- name: TopicArticles :many
+-- Published articles of published topics, in the order of their topic; the
+-- number of words gives the reading time without sending the texts.
+SELECT a.slug, tp.slug AS topic_slug, a.title_en, a.title_uk,
+       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_en), ''), '\s+'), 1), 0)::int AS words_en,
+       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_uk), ''), '\s+'), 1), 0)::int AS words_uk
+FROM articles a
+JOIN topics tp ON tp.id = a.topic_id
+WHERE a.status = 'published' AND tp.status = 'published'
+ORDER BY tp.track, tp.position, tp.id, a.position, a.id;

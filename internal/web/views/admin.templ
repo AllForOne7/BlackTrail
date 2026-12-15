@@ -1,0 +1,597 @@
+package views
+
+import "strconv"
+
+func iconPath(name string) string {
+	switch name {
+	case "grid":
+		return "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
+	case "folder":
+		return "M3 6h6l2 2h10v11H3z"
+	case "task":
+		return "M5 4h14v16H5zM9 12l2 2 4-4"
+	case "file":
+		return "M6 3h8l4 4v14H6zM14 3v5h4"
+	case "book":
+		return "M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"
+	case "eye":
+		return "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+	case "lock":
+		return "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"
+	case "warn":
+		return "M12 4 3 20h18zM12 10v5M12 17.5v.5"
+	case "up":
+		return "M12 19V5M6 11l6-6 6 6"
+	case "down":
+		return "M12 5v14M6 13l6 6 6-6"
+	case "check":
+		return "M5 12.5 10 17 19 7"
+	case "plus":
+		return "M12 5v14M5 12h14"
+	case "x":
+		return "M6 6l12 12M18 6 6 18"
+	case "users":
+		return "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.3c2 .7 3.5 2.6 3.5 5.7"
+	case "pencil":
+		return "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"
+	}
+	return ""
+}
+
+templ icon(name string) {
+	<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ iconPath(name) }></path></svg>
+}
+
+// adminShell is the frame of every page of the admin: the sidebar on a wide
+// screen and the bottom bar on a narrow one.
+templ adminShell(p Page, title, active string) {
+	<!DOCTYPE html>
+	<html
+		lang={ p.Lang }
+		if p.Theme != "" {
+			data-theme={ p.Theme }
+		}
+	>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex"/>
+			<title>{ title } · { p.T("ed.admin") } · BlackTrail</title>
+			<link rel="stylesheet" href={ p.Asset("app.css") }/>
+			<link rel="stylesheet" href={ p.Asset("admin.css") }/>
+			<link rel="icon" href={ p.Asset("mark.svg") } type="image/svg+xml"/>
+			<script src={ p.Asset("forms.js") } defer></script>
+		</head>
+		<body class="admin">
+			<a class="skip" href="#content">{ p.T("skip") }</a>
+			<div class="app">
+				<aside class="side">
+					<a class="logo" href="/admin" aria-label={ "BlackTrail · " + p.T("ed.admin") }>
+						@mark()
+						<span>Black<em>Trail</em></span>
+					</a>
+					<nav class="nav" aria-label={ p.T("ed.nav") }>
+						<p class="nav-title">{ p.T("ed.nav.content") }</p>
+						@adminLink(p, "/admin", "grid", "ed.nav.overview", active == "overview")
+						@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
+						@adminLink(p, "/admin/tasks", "task", "ed.nav.tasks", active == "tasks")
+						@adminLink(p, "/admin/articles", "book", "ed.nav.articles", active == "articles")
+					</nav>
+					if p.User != nil && p.User.Role == "admin" {
+						<nav class="nav" aria-label={ p.T("ed.nav.people") }>
+							<p class="nav-title">{ p.T("ed.nav.people") }</p>
+							@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+						</nav>
+					}
+					<nav class="nav side-foot" aria-label={ p.T("ed.nav.more") }>
+						<a href="/">@icon("eye")<span>{ p.T("ed.nav.site") }</span></a>
+					</nav>
+				</aside>
+				<div>
+					<header class="topbar">
+						<a class="logo" href="/admin" aria-label={ "BlackTrail · " + p.T("ed.admin") }>
+							@mark()
+						</a>
+						<span class="grow"></span>
+						<form method="post" action="/preferences" class="row">
+							<input type="hidden" name="next" value={ p.Path }/>
+							<button class="btn btn-sm btn-ghost" type="submit" name="lang" value={ p.OtherLang() } lang={ p.OtherLang() }>{ p.T("lang.switch") }</button>
+							<button class="btn btn-sm btn-ghost wide-only" type="submit" name="theme" value={ p.NextTheme() }>{ p.T("theme." + p.NextTheme()) }</button>
+						</form>
+						if p.User != nil {
+							<span class="admin-tag role-tag">{ p.T("ed.role." + p.User.Role) }</span>
+							<a class="btn btn-sm btn-ghost account" href="/me" title={ p.T("nav.account") }>{ p.User.Handle }</a>
+							<form method="post" action="/logout">
+								<button class="btn btn-sm" type="submit">{ p.T("nav.logout") }</button>
+							</form>
+						}
+					</header>
+					<main class="main" id="content">
+						{ children... }
+					</main>
+				</div>
+			</div>
+			<nav class="bottom" aria-label={ p.T("ed.nav") }>
+				@adminLink(p, "/admin", "grid", "ed.nav.overview", active == "overview")
+				@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
+				@adminLink(p, "/admin/tasks", "task", "ed.nav.tasks", active == "tasks")
+				@adminLink(p, "/admin/articles", "book", "ed.nav.articles", active == "articles")
+				if p.User != nil && p.User.Role == "admin" {
+					@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+				}
+				@adminLink(p, "/", "eye", "ed.nav.site.short", false)
+			</nav>
+		</body>
+	</html>
+}
+
+templ adminLink(p Page, href, ico, key string, current bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		if current {
+			aria-current="page"
+		}
+	>@icon(ico)<span>{ p.T(key) }</span></a>
+}
+
+templ adminStatus(p Page, status string) {
+	switch status {
+		case "published":
+			<span class="chip chip-ok">
+				@icon("check")
+				{ p.T("ed.status.published") }
+			</span>
+		case "archived":
+			<span class="chip">{ p.T("ed.status.archived") }</span>
+		default:
+			<span class="chip chip-warn">
+				@icon("pencil")
+				{ p.T("ed.status.draft") }
+			</span>
+	}
+}
+
+templ adminTrack(p Page, track string) {
+	if track == "defence" {
+		<span class="def" title={ p.T("track.defence") }>⛨</span>
+	} else if track == "attack" {
+		<span class="accent" title={ p.T("track.attack") }>⚔</span>
+	}
+}
+
+templ flash(p Page, key string) {
+	if key != "" {
+		<p class="alert alert-ok" role="status">@icon("check")<span>{ p.T(key) }</span></p>
+	}
+}
+
+templ formBanner(p Page, key, kind string) {
+	if key != "" {
+		<p
+			class={ "alert", templ.KV("alert-err", kind == "err"), templ.KV("alert-warn", kind == "warn"), templ.KV("alert-ok", kind == "ok") }
+			role={ bannerRole(kind) }
+		>
+			if kind == "err" {
+				@icon("x")
+			} else if kind == "warn" {
+				@icon("warn")
+			} else {
+				@icon("check")
+			}
+			<span>{ p.T(key) }</span>
+		</p>
+	}
+}
+
+func bannerRole(kind string) string {
+	if kind == "err" {
+		return "alert"
+	}
+	return "status"
+}
+
+templ fieldError(p Page, id string, errs map[string]string, name string) {
+	if errs[name] != "" {
+		<p class="error" id={ id }><span aria-hidden="true">✕</span> { p.T(errs[name]) }</p>
+	}
+}
+
+// ---------- overview ----------
+templ AdminOverviewPage(p Page, v AdminOverview) {
+	@adminShell(p, p.T("ed.nav.overview"), "overview") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.overview") }</h1>
+				if v.Admin {
+					<p class="muted small">{ p.T("ed.overview.admin") }</p>
+				} else {
+					<p class="muted small">{ p.T("ed.overview.author") }</p>
+				}
+			</div>
+			<div class="row">
+				<a class="btn btn-primary" href="/admin/tasks/new">
+					@icon("plus")
+					{ p.T("ed.new.task") }
+				</a>
+				<a class="btn" href="/admin/articles/new">
+					@icon("plus")
+					{ p.T("ed.new.article") }
+				</a>
+				<a class="btn" href="/admin/topics/new">
+					@icon("plus")
+					{ p.T("ed.new.topic") }
+				</a>
+			</div>
+		</div>
+		<div class="kpis">
+			<a class="kpi" href="/admin/topics">
+				<span>{ p.T("ed.nav.topics") }</span>
+				<strong>{ strconv.Itoa(v.TopicsDraft + v.TopicsPublished) }</strong>
+				<span class="xs">{ p.Tf("ed.kpi.split", v.TopicsPublished, v.TopicsDraft) }</span>
+			</a>
+			<a class="kpi" href="/admin/tasks">
+				<span>{ p.T("ed.nav.tasks") }</span>
+				<strong>{ strconv.Itoa(v.TasksDraft + v.TasksPublished + v.TasksFiled) }</strong>
+				<span class="xs">{ p.Tf("ed.kpi.tasks", v.TasksPublished, v.TasksDraft, v.TasksFiled) }</span>
+			</a>
+			<a class="kpi" href="/admin/articles">
+				<span>{ p.T("ed.nav.articles") }</span>
+				<strong>{ strconv.Itoa(v.ArticlesDraft + v.ArticlesPublished) }</strong>
+				<span class="xs">{ p.Tf("ed.kpi.articles", v.ArticlesPublished, v.ArticlesDraft) }</span>
+			</a>
+		</div>
+		<div class="cols dash">
+			<section class="card card-flush">
+				<div class="card-head pad">
+					<h2>{ p.T("ed.recent") }</h2>
+					<a class="small" href="/admin/tasks">{ p.T("ed.all.tasks") }</a>
+				</div>
+				if len(v.Recent) == 0 {
+					<div class="empty">
+						@icon("task")
+						<h2>{ p.T("ed.tasks.empty.title") }</h2>
+						<p>{ p.T("ed.tasks.empty.text") }</p>
+						<a class="btn btn-primary" href="/admin/tasks/new">{ p.T("ed.tasks.empty.cta") }</a>
+					</div>
+				} else {
+					@taskTable(p, v.Recent, v.Admin)
+				}
+			</section>
+			<aside class="stack">
+				<section class="card">
+					<div class="card-head"><h2>{ p.T("ed.attention") }</h2></div>
+					if len(v.Notes) == 0 {
+						<p class="muted small">{ p.T("ed.attention.none") }</p>
+					} else {
+						<ul class="items small">
+							for _, n := range v.Notes {
+								<li><span class="warn">@icon("warn")</span><span class="grow">{ n.Text }</span></li>
+							}
+						</ul>
+					}
+				</section>
+			</aside>
+		</div>
+	}
+}
+
+templ taskTable(p Page, rows []AdminTask, admin bool) {
+	<table class="table cards">
+		<caption class="sr">{ p.T("ed.nav.tasks") }</caption>
+		<thead>
+			<tr>
+				<th scope="col">{ p.T("ed.col.title") }</th>
+				<th scope="col">{ p.T("ed.col.topic") }</th>
+				<th scope="col">{ p.T("ed.col.difficulty") }</th>
+				<th scope="col" class="r">{ p.T("ed.col.points") }</th>
+				<th scope="col">{ p.T("ed.col.status") }</th>
+				<th scope="col">{ p.T("ed.col.updated") }</th>
+				if admin {
+					<th scope="col">{ p.T("ed.col.author") }</th>
+				}
+				<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, t := range rows {
+				<tr>
+					<td class="lead-cell">
+						<a href={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(t.ID, 10)) }>{ t.Title }</a>
+						if t.Fallback {
+							<span class="muted" title={ p.T("task.fallback.short") }>†</span>
+						}
+					</td>
+					<td data-l={ p.T("ed.col.topic") }>
+						@adminTrack(p, t.Track)
+						{ t.Topic }
+					</td>
+					<td data-l={ p.T("ed.col.difficulty") }>{ p.T("task.diff." + strconv.Itoa(t.Difficulty)) }</td>
+					<td data-l={ p.T("ed.col.points") } class="num r">{ strconv.Itoa(t.Points) }</td>
+					<td data-l={ p.T("ed.col.status") }>@adminStatus(p, t.Status)</td>
+					<td data-l={ p.T("ed.col.updated") } class="small">{ t.Updated }</td>
+					if admin {
+						<td data-l={ p.T("ed.col.author") } class="small">{ t.Author }</td>
+					}
+					<td data-l={ p.T("ed.col.actions") }>
+						<a class="btn btn-sm" href={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(t.ID, 10)) }>{ p.T("ed.edit") }</a>
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+// ---------- topics ----------
+templ AdminTopicsPage(p Page, v AdminTopics) {
+	@adminShell(p, p.T("ed.nav.topics"), "topics") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.topics") }</h1>
+				<p class="muted small">{ p.T("ed.topics.lead") }</p>
+			</div>
+			<a class="btn btn-primary" href="/admin/topics/new">
+				@icon("plus")
+				{ p.T("ed.new.topic") }
+			</a>
+		</div>
+		@flash(p, v.Flash)
+		<div class="stack">
+			for _, tr := range v.Tracks {
+				<section class="card card-flush">
+					<div class="card-head pad">
+						<h2>
+							@adminTrack(p, tr.Track)
+							{ p.T("track." + tr.Track) }
+						</h2>
+						<span class="muted small">{ p.Tf("ed.topics.count", len(tr.Topics)) }</span>
+					</div>
+					if len(tr.Topics) == 0 {
+						<p class="muted pad">{ p.T("ed.topics.empty") }</p>
+					} else {
+						<table class="table cards">
+							<caption class="sr">{ p.T("track." + tr.Track) }</caption>
+							<thead>
+								<tr>
+									<th scope="col">{ p.T("ed.col.title") }</th>
+									<th scope="col" class="r">{ p.T("ed.col.tasks") }</th>
+									<th scope="col" class="r">{ p.T("ed.col.articles") }</th>
+									<th scope="col">{ p.T("ed.col.status") }</th>
+									if v.Admin {
+										<th scope="col">{ p.T("ed.col.author") }</th>
+									}
+									<th scope="col">{ p.T("ed.col.order") }</th>
+									<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, t := range tr.Topics {
+									<tr>
+										<td class="lead-cell">
+											<a href={ templ.SafeURL("/admin/topics/" + strconv.FormatInt(t.ID, 10)) }>{ t.Title }</a>
+											if t.Fallback {
+												<span class="muted" title={ p.T("task.fallback.short") }>†</span>
+											}
+											if t.Tasks+t.Articles == 0 {
+												<span class="chip chip-warn">{ p.T("ed.topics.emptychip") }</span>
+											}
+										</td>
+										<td data-l={ p.T("ed.col.tasks") } class="num r">{ strconv.Itoa(t.Tasks) }</td>
+										<td data-l={ p.T("ed.col.articles") } class="num r">{ strconv.Itoa(t.Articles) }</td>
+										<td data-l={ p.T("ed.col.status") }>@adminStatus(p, t.Status)</td>
+										if v.Admin {
+											<td data-l={ p.T("ed.col.author") } class="small">{ t.Author }</td>
+										}
+										<td data-l={ p.T("ed.col.order") }>
+											<form method="post" action={ templ.SafeURL("/admin/topics/" + strconv.FormatInt(t.ID, 10) + "/move") } class="row">
+												<button class="btn btn-sm btn-icon" type="submit" name="dir" value="up" aria-label={ p.T("ed.up") } disabled?={ t.First }>@icon("up")</button>
+												<button class="btn btn-sm btn-icon" type="submit" name="dir" value="down" aria-label={ p.T("ed.down") } disabled?={ t.Last }>@icon("down")</button>
+											</form>
+										</td>
+										<td data-l={ p.T("ed.col.actions") }>
+											<a class="btn btn-sm" href={ templ.SafeURL("/admin/topics/" + strconv.FormatInt(t.ID, 10)) }>{ p.T("ed.edit") }</a>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					}
+				</section>
+			}
+		</div>
+	}
+}
+
+templ AdminTopicFormPage(p Page, f TopicForm) {
+	@adminShell(p, topicHeading(p, f), "topics") {
+		<p class="crumbs"><a href="/admin/topics">← { p.T("ed.nav.topics") }</a></p>
+		<div class="page-head">
+			<div class="row">
+				<h1>{ topicHeading(p, f) }</h1>
+				if f.ID != 0 {
+					@adminStatus(p, f.Status)
+				}
+			</div>
+		</div>
+		@flash(p, f.Flash)
+		@formBanner(p, f.Banner, f.Kind)
+		<form method="post" action={ topicAction(f) } class="card stack topic-form" novalidate data-once>
+			<input type="hidden" name="version" value={ f.Version }/>
+			<div class="split">
+				<div class="field">
+					<label for="track">{ p.T("ed.topic.track") }</label>
+					<select class="input" id="track" name="track" disabled?={ f.Locked }>
+						@option("attack", p.T("track.attack"), f.Track)
+						@option("defence", p.T("track.defence"), f.Track)
+					</select>
+					if f.Locked {
+						<input type="hidden" name="track" value={ f.Track }/>
+						<p class="help">{ p.T("ed.locked.help") }</p>
+					}
+					@fieldError(p, "track-e", f.Errors, "track")
+				</div>
+				<div class="field">
+					<label for="slug">{ p.T("ed.slug") }</label>
+					<input
+						class="input mono"
+						id="slug"
+						name="slug"
+						value={ f.Slug }
+						maxlength="80"
+						readonly?={ f.Locked }
+						autocomplete="off"
+						spellcheck="false"
+						if f.Errors["slug"] != "" {
+							aria-invalid="true"
+							aria-describedby="slug-e"
+						}
+					/>
+					if f.Errors["slug"] == "" {
+						<p class="help">{ p.T("ed.slug.help") }</p>
+					}
+					@fieldError(p, "slug-e", f.Errors, "slug")
+				</div>
+			</div>
+			<div class="split">
+				<div class="field">
+					<label for="title_uk">{ p.T("ed.title") } · UK</label>
+					<input class="input" id="title_uk" name="title_uk" value={ f.TitleUK } maxlength="200" lang="uk"/>
+				</div>
+				<div class="field">
+					<label for="title_en">{ p.T("ed.title") } · EN</label>
+					<input class="input" id="title_en" name="title_en" value={ f.TitleEN } maxlength="200" lang="en"/>
+				</div>
+			</div>
+			@fieldError(p, "title-e", f.Errors, "title")
+			<div class="split">
+				<div class="field">
+					<label for="desc_uk">{ p.T("ed.topic.desc") } · UK</label>
+					<textarea class="input" id="desc_uk" name="description_uk" rows="3" lang="uk">{ f.DescriptionUK }</textarea>
+				</div>
+				<div class="field">
+					<label for="desc_en">{ p.T("ed.topic.desc") } · EN</label>
+					<textarea class="input" id="desc_en" name="description_en" rows="3" lang="en">{ f.DescrEN }</textarea>
+				</div>
+			</div>
+			<div class="field">
+				<label for="status">{ p.T("ed.col.status") }</label>
+				<select class="input" id="status" name="status">
+					@option("draft", p.T("ed.status.draft"), f.Status)
+					@option("published", p.T("ed.status.published"), f.Status)
+				</select>
+				<p class="help">{ p.T("ed.topic.status.help") }</p>
+			</div>
+			<div class="row">
+				<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("ed.save") }</button>
+				<a class="btn btn-ghost" href="/admin/topics">{ p.T("ed.cancel") }</a>
+			</div>
+		</form>
+	}
+}
+
+func topicHeading(p Page, f TopicForm) string {
+	if f.ID == 0 {
+		return p.T("ed.new.topic")
+	}
+	if f.TitleForHeading != "" {
+		return f.TitleForHeading
+	}
+	return p.T("ed.nav.topics")
+}
+
+func topicAction(f TopicForm) templ.SafeURL {
+	if f.ID == 0 {
+		return "/admin/topics"
+	}
+	return templ.SafeURL("/admin/topics/" + strconv.FormatInt(f.ID, 10))
+}
+
+// ---------- task list ----------
+templ AdminTasksPage(p Page, v AdminTasks) {
+	@adminShell(p, p.T("ed.nav.tasks"), "tasks") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.tasks") }</h1>
+				if !v.Admin {
+					<p class="muted small">{ p.T("ed.tasks.own") }</p>
+				}
+			</div>
+			<a class="btn btn-primary" href="/admin/tasks/new">
+				@icon("plus")
+				{ p.T("ed.new.task") }
+			</a>
+		</div>
+		@flash(p, v.Flash)
+		<form class="filters-bar" method="get" action="/admin/tasks" role="search" aria-label={ p.T("ed.filters") } data-autosubmit>
+			<div class="field grow">
+				<label class="sr" for="fq">{ p.T("ed.search") }</label>
+				<input class="input" id="fq" type="search" name="q" value={ v.Query } placeholder={ p.T("ed.search.ph") } maxlength="100"/>
+			</div>
+			<div class="field">
+				<label class="sr" for="ftr">{ p.T("ed.col.track") }</label>
+				<select class="input" id="ftr" name="track">
+					@option("", p.T("ed.filter.alltracks"), v.Track)
+					@option("attack", p.T("track.attack"), v.Track)
+					@option("defence", p.T("track.defence"), v.Track)
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="fst">{ p.T("ed.col.status") }</label>
+				<select class="input" id="fst" name="status">
+					@option("", p.T("ed.filter.allstatuses"), v.Status)
+					@option("draft", p.T("ed.status.draft"), v.Status)
+					@option("published", p.T("ed.status.published"), v.Status)
+					@option("archived", p.T("ed.status.archived"), v.Status)
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="fdf">{ p.T("ed.col.difficulty") }</label>
+				<select class="input" id="fdf" name="diff">
+					@option("", p.T("ed.filter.anydiff"), v.Diff)
+					@option("1", p.T("task.diff.1"), v.Diff)
+					@option("2", p.T("task.diff.2"), v.Diff)
+					@option("3", p.T("task.diff.3"), v.Diff)
+				</select>
+			</div>
+			if v.Admin {
+				<div class="field">
+					<label class="sr" for="fau">{ p.T("ed.col.author") }</label>
+					<input class="input" id="fau" type="text" name="author" value={ v.Author } placeholder={ p.T("ed.col.author") } maxlength="32" autocomplete="off"/>
+				</div>
+			}
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/tasks">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if len(v.Rows) == 0 {
+			<div class="empty">
+				@icon("task")
+				if v.Filtered {
+					<h2>{ p.T("ed.tasks.none.title") }</h2>
+					<p>{ p.T("ed.tasks.none.text") }</p>
+					<a class="btn" href="/admin/tasks">{ p.T("ed.filter.reset") }</a>
+				} else {
+					<h2>{ p.T("ed.tasks.empty.title") }</h2>
+					<p>{ p.T("ed.tasks.empty.text") }</p>
+					<a class="btn btn-primary" href="/admin/tasks/new">{ p.T("ed.tasks.empty.cta") }</a>
+				}
+			</div>
+		} else {
+			<div class="card card-flush">
+				@taskTable(p, v.Rows, v.Admin)
+			</div>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.total", len(v.Rows), v.Total) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+		}
+	}
+}

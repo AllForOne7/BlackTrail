@@ -31,10 +31,11 @@ var ctx = context.Background()
 // fixture is a migrated database of its own, used through the role of the
 // application, the way the server uses it.
 type fixture struct {
-	pool  *pgxpool.Pool // the application role
-	owner *pgx.Conn     // the schema owner, for looking at the raw rows
-	store *store.Store
-	svc   *auth.Service
+	pool    *pgxpool.Pool // the application role
+	owner   *pgx.Conn     // the schema owner, for looking at the raw rows
+	store   *store.Store
+	svc     *auth.Service
+	dataDir string // where the files of tasks go
 }
 
 var testParams = auth.Params{MemoryKiB: 64, Time: 1, Threads: 1, KeyLen: 32, SaltLen: 16}
@@ -99,7 +100,7 @@ func newFixture(t *testing.T) *fixture {
 	limits.LoginPairPerMinute, limits.LoginAddrPerMinute, limits.LoginAddrFailures = 10000, 10000, 10000
 	limits.RegisterBurst, limits.RegisterPerHour, limits.RegisterTotalPerHour = 10000, 10000, 10000
 	svc := auth.NewService(auth.Options{Store: st, Hasher: hasher, Policy: auth.DefaultSessionPolicy, Limits: limits})
-	return &fixture{pool: pool, owner: owner, store: st, svc: svc}
+	return &fixture{pool: pool, owner: owner, store: st, svc: svc, dataDir: t.TempDir()}
 }
 
 func randomHex(t *testing.T, n int) string {

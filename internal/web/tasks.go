@@ -19,6 +19,11 @@ type Learning interface {
 	Answer(ctx context.Context, userID int64, slug string, questionID int64, answer string) (learn.Verdict, error)
 	OpenHint(ctx context.Context, userID int64, slug string, hintID int64) error
 	Catalog(ctx context.Context, userID int64, f learn.Filter) (learn.Catalog, error)
+	Article(ctx context.Context, slug string, userID int64, lang string) (learn.ArticlePage, error)
+	File(ctx context.Context, slug string, fileID int64) (learn.File, error)
+	ArticleImage(ctx context.Context, slug string, imageID int64) (learn.Image, error)
+	Track(ctx context.Context, track string, userID int64) (learn.TrackPage, error)
+	Topic(ctx context.Context, slug string, userID int64) (learn.TopicPage, error)
 }
 
 // task shows the task. A guest reads the condition; the rest needs an account.
@@ -74,6 +79,13 @@ func taskView(p views.Page, pg learn.Page, v *learn.Verdict) views.TaskView {
 			qv.Verdict = verdictView(p, v)
 		}
 		out.Questions = append(out.Questions, qv)
+	}
+	for _, a := range pg.Articles {
+		title, _ := a.Title.Pick(p.Lang)
+		out.Articles = append(out.Articles, views.ArticleLink{Slug: a.Slug, Title: title, Minutes: a.Minutes(p.Lang)})
+	}
+	for _, f := range pg.Files {
+		out.Files = append(out.Files, views.FileLink{ID: f.ID, Name: f.Name, Size: p.Size(f.Size)})
 	}
 	for _, h := range pg.Opened {
 		out.Hints = append(out.Hints, views.HintView{Number: h.Number, Text: pick(h.Text)})

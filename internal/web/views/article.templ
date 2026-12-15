@@ -1,0 +1,65 @@
+package views
+
+// ContentsItem is an entry of the table of contents of an article.
+type ContentsItem struct {
+	ID, Text string
+	Level    int
+}
+
+// ArticleView is what the article page shows. Body is HTML made from Markdown by
+// the server; the other texts are in the language of the page.
+type ArticleView struct {
+	Slug, Title, Body, Track, Topic string
+	Minutes                         int
+	Fallback, Guest                 bool
+	Contents                        []ContentsItem
+	Tasks                           []CatalogItem
+}
+
+// Article is an article: the text on the left, the table of contents and the
+// tasks that practise it on the right (below the text on a narrow screen).
+templ Article(p Page, a ArticleView) {
+	@layout(p, a.Title) {
+		<section class={ "stack-lg", templ.KV("track-defence", a.Track == "defence") }>
+			if a.Topic != "" {
+				<p class="crumbs small muted"><span>{ p.T("track." + a.Track) }</span> / <span>{ a.Topic }</span></p>
+			}
+			<div class="solve">
+				<article class="prose card">
+					<h1>{ a.Title }</h1>
+					<p class="muted small">{ p.Tf("article.minutes", a.Minutes) }</p>
+					if a.Fallback {
+						<p class="help">† { p.T("task.fallback") }</p>
+					}
+					@templ.Raw(a.Body)
+				</article>
+				<aside class="work stack">
+					if len(a.Contents) > 0 {
+						<nav class="card" aria-label={ p.T("article.contents") }>
+							<h2 class="label">{ p.T("article.contents") }</h2>
+							for _, h := range a.Contents {
+								<p class={ "small", templ.KV("toc-sub", h.Level == 3) }><a href={ templ.SafeURL("#" + h.ID) }>{ h.Text }</a></p>
+							}
+						</nav>
+					}
+					if len(a.Tasks) > 0 {
+						<div class="card">
+							<h2 class="label">{ p.T("article.practice") }</h2>
+							<ul class="items">
+								for _, t := range a.Tasks {
+									<li>
+										<span class="grow"><a class="title" href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></span>
+										<span class={ "diff diff-" + itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + itoa(t.Difficulty)) }</span>
+										if t.Status != "" {
+											<span class={ statusChip(t.Status) }>{ statusMark(t.Status) }{ p.T("catalog.card." + t.Status) }</span>
+										}
+									</li>
+								}
+							</ul>
+						</div>
+					}
+				</aside>
+			</div>
+		</section>
+	}
+}

@@ -33,6 +33,18 @@ func TemporaryPassword() (string, error) {
 	return b.String(), nil
 }
 
+// NewTemporary makes a temporary password together with its hash, for code
+// that stores the hash itself, as the administrator's pages do.
+func (s *Service) NewTemporary(ctx context.Context) (password, hash string, err error) {
+	if password, err = TemporaryPassword(); err != nil {
+		return "", "", err
+	}
+	if hash, err = s.hasher.Hash(ctx, password); err != nil {
+		return "", "", err
+	}
+	return password, hash, nil
+}
+
 // CreateStaff adds an account with the given role and a temporary password,
 // which is returned once. The account must change it at the first sign-in.
 // actor says who did it, for the audit log: the command line has no account.

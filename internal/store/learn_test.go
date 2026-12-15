@@ -2,9 +2,12 @@ package store_test
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
+	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
 )
 
@@ -14,7 +17,7 @@ var answerKey = bytes.Repeat([]byte{0x5a}, 32)
 func learnFixture(t *testing.T) (f *fixture, svc *learn.Service, alice, bob int64, qs []learn.QuestionView) {
 	t.Helper()
 	f = newFixture(t)
-	if created, err := f.store.SeedDemo(ctx, answerKey, "cli"); err != nil || !created {
+	if created, err := f.store.SeedDemo(ctx, answerKey, f.dataDir, "cli"); err != nil || !created {
 		t.Fatalf("seeding: %v %v", created, err)
 	}
 	svc = learn.NewService(learn.Options{Store: f.store, Key: answerKey})
@@ -35,7 +38,7 @@ func learnFixture(t *testing.T) (f *fixture, svc *learn.Service, alice, bob int6
 
 func TestSeedDemoIsRepeatableAndAudited(t *testing.T) {
 	f, _, _, _, qs := learnFixture(t)
-	if created, err := f.store.SeedDemo(ctx, answerKey, "cli"); err != nil || created {
+	if created, err := f.store.SeedDemo(ctx, answerKey, f.dataDir, "cli"); err != nil || created {
 		t.Fatalf("the second seeding must do nothing: %v %v", created, err)
 	}
 	if len(qs) != 2 || f.count(t, "SELECT count(*) FROM tasks") != 2 || f.count(t, "SELECT count(*) FROM audit_log WHERE action = 'demo.seed' AND actor_handle = 'cli'") != 1 {
@@ -274,5 +277,130 @@ func TestCatalogThroughTheDatabase(t *testing.T) {
 	}
 	if c.Total != 0 {
 		t.Errorf("a draft topic hides all of its tasks: %d", c.Total)
+	}
+}
+
+func TestArticlesAndFilesThroughTheDatabase(t *testing.T) {
+	f, svc, alice, _, _ := learnFixture(t)
+	slug := "demo-forgotten-backup"
+
+	// The article is linked to the task and lists it back.
+	guest, err := svc.Page(ctx, slug, 0)
+	if err != nil || len(guest.Articles) != 1 || guest.Articles[0].Slug != "demo-robots-txt" || len(guest.Files) != 0 {
+		t.Fatalf("guest page: %+v %v", guest, err)
+	}
+	user, _ := svc.Page(ctx, slug, alice)
+	if len(user.Files) != 1 || user.Files[0].Name != "headers.txt" || user.Files[0].Size == 0 || user.Files[0].Key != "" {
+		t.Fatalf("signed-in page: %+v", user.Files)
+	}
+	art, err := svc.Article(ctx, "demo-robots-txt", alice, "uk")
+	if err != nil || art.Article.TopicSlug != "demo-hidden-paths" || art.Article.Track != "attack" || len(art.Tasks) != 1 || art.Tasks[0].Slug != slug || art.Minutes < 1 {
+		t.Fatalf("article: %+v %v", art, err)
+	}
+
+	// The file is found through its task only, and its bytes are really on disk.
+	file, err := svc.File(ctx, slug, user.Files[0].ID)
+	if err != nil || !files.ValidKey(file.Key) {
+		t.Fatalf("file: %+v %v", file, err)
+	}
+	if fh, info, err := files.New(f.dataDir).Open(file.Key); err != nil || info.Size() != file.Size {
+		t.Fatalf("on disk: %v", err)
+	} else {
+		fh.Close()
+	}
+	if _, err := svc.File(ctx, "demo-open-directory", file.ID); err != learn.ErrNotFound {
+		t.Errorf("a file asked through another task: %v", err)
+	}
+	if _, err := svc.File(ctx, slug, file.ID+1000); err != learn.ErrNotFound {
+		t.Errorf("a missing file: %v", err)
+	}
+
+	// Hidden things disappear.
+	for _, c := range []struct{ name, sql string }{
+		{"draft task", "UPDATE tasks SET status = 'draft' WHERE slug = 'demo-forgotten-backup'"},
+		{"draft topic", "UPDATE topics SET status = 'draft'"},
+	} {
+		if _, err := f.owner.Exec(ctx, c.sql); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.File(ctx, slug, file.ID); err != learn.ErrNotFound {
+			t.Errorf("%s: the file must not be served: %v", c.name, err)
+		}
+		if _, err := f.owner.Exec(ctx, "UPDATE topics SET status = 'published'; UPDATE tasks SET status = 'published'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.owner.Exec(ctx, "UPDATE articles SET status = 'draft'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Article(ctx, "demo-robots-txt", 0, "uk"); err != learn.ErrNotFound {
+		t.Errorf("a draft article: %v", err)
+	}
+	if pg, _ := svc.Page(ctx, slug, 0); len(pg.Articles) != 0 {
+		t.Errorf("a draft article must not be offered: %+v", pg.Articles)
+	}
+	// A draft topic only hides the topic of an article, not the article.
+	if _, err := f.owner.Exec(ctx, "UPDATE articles SET status = 'published'; UPDATE topics SET status = 'draft'"); err != nil {
+		t.Fatal(err)
+	}
+	if art, err = svc.Article(ctx, "demo-robots-txt", 0, "uk"); err != nil || art.Article.TopicSlug != "" || len(art.Tasks) != 0 {
+		t.Errorf("article under a draft topic: %+v %v", art, err)
+	}
+}
+
+func TestSeedDemoRemovesItsFileWhenItFails(t *testing.T) {
+	f := newFixture(t)
+	// A database that refuses the audit row makes the seeding fail late, after the file was written.
+	if _, err := f.owner.Exec(ctx, "ALTER TABLE audit_log ADD CONSTRAINT never CHECK (false)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.SeedDemo(ctx, answerKey, f.dataDir, "cli"); err == nil {
+		t.Fatal("the seeding must fail")
+	}
+	entries, _ := os.ReadDir(filepath.Join(f.dataDir, "files"))
+	if len(entries) != 0 {
+		t.Errorf("a failed seeding left %d files behind", len(entries))
+	}
+	if f.count(t, "SELECT count(*) FROM topics") != 0 {
+		t.Error("nothing may be stored")
+	}
+}
+
+func TestTracksAndTopicsThroughTheDatabase(t *testing.T) {
+	f, svc, alice, _, _ := learnFixture(t)
+	pg, err := svc.Track(ctx, "attack", alice)
+	if err != nil || len(pg.Topics) != 1 || pg.Topics[0].Slug != "demo-hidden-paths" || pg.Total != 2 || pg.Done != 0 || pg.Now != "demo-hidden-paths" {
+		t.Fatalf("track: %+v %v", pg, err)
+	}
+	topic := pg.Topics[0]
+	if len(topic.Tasks) != 2 || len(topic.Articles) != 1 || topic.Articles[0].Slug != "demo-robots-txt" || topic.Articles[0].Minutes("uk") < 1 {
+		t.Fatalf("topic content: %+v", topic)
+	}
+	if d, err := svc.Track(ctx, "defence", alice); err != nil || len(d.Topics) != 0 {
+		t.Errorf("an empty track: %+v %v", d, err)
+	}
+	if _, err := svc.Track(ctx, "nope", alice); err != learn.ErrNotFound {
+		t.Errorf("unknown track: %v", err)
+	}
+	one, err := svc.Topic(ctx, "demo-hidden-paths", 0)
+	if err != nil || !one.Guest || len(one.Topic.Tasks) != 2 {
+		t.Fatalf("topic: %+v %v", one, err)
+	}
+
+	// Hidden things disappear from the lists.
+	if _, err := f.owner.Exec(ctx, "UPDATE articles SET status = 'draft'; UPDATE tasks SET status = 'draft' WHERE slug = 'demo-open-directory'"); err != nil {
+		t.Fatal(err)
+	}
+	if one, _ = svc.Topic(ctx, "demo-hidden-paths", 0); len(one.Topic.Articles) != 0 || len(one.Topic.Tasks) != 1 {
+		t.Errorf("drafts must not be listed: %+v", one.Topic)
+	}
+	if _, err := f.owner.Exec(ctx, "UPDATE topics SET status = 'draft'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Topic(ctx, "demo-hidden-paths", 0); err != learn.ErrNotFound {
+		t.Errorf("a draft topic: %v", err)
+	}
+	if pg, _ = svc.Track(ctx, "attack", alice); len(pg.Topics) != 0 {
+		t.Errorf("a draft topic is not on the track: %+v", pg.Topics)
 	}
 }

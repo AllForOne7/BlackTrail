@@ -1,0 +1,234 @@
+package views
+
+import "strconv"
+
+// TopicBlock is a topic as the track and the topic page show it. Texts are in
+// the language of the page.
+type TopicBlock struct {
+	Slug, Title, Description string
+	Done, Total              int
+	Now                      bool // where the person should go on
+	Tasks                    []CatalogItem
+	Articles                 []ArticleLink
+}
+
+// Finished is true when the topic has tasks and every one is done.
+func (t TopicBlock) Finished() bool { return t.Total > 0 && t.Done >= t.Total }
+
+// TrackView is a track: the path of its topics.
+type TrackView struct {
+	Track, Other string
+	Done, Total  int
+	Guest        bool
+	Fallback     bool
+	Topics       []TopicBlock
+}
+
+// TopicView is one topic.
+type TopicView struct {
+	Track    string
+	Guest    bool
+	Fallback bool
+	Topic    TopicBlock
+}
+
+func (t TrackView) cls() string {
+	if t.Track == "defence" {
+		return "stack-lg track-defence"
+	}
+	return "stack-lg"
+}
+
+func (t TopicView) cls() string {
+	if t.Track == "defence" {
+		return "stack-lg track-defence"
+	}
+	return "stack-lg"
+}
+
+// stateOf is the marker class of a task row.
+func stateOf(status string) string {
+	switch status {
+	case "done":
+		return "state state-done"
+	case "started":
+		return "state state-now"
+	}
+	return "state"
+}
+
+templ stateMark(p Page, status string) {
+	if status == "" {
+		<span class="state" aria-hidden="true"></span>
+	} else {
+		<span class={ stateOf(status) } title={ p.T("catalog.card." + status) }>
+			switch status {
+				case "done":
+					<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"></path></svg>
+				case "started":
+					<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+			}
+			<span class="sr">{ p.T("catalog.card." + status) }</span>
+		</span>
+	}
+}
+
+// taskRows and articleRows are shared by the track and the topic page.
+templ taskRows(p Page, items []CatalogItem) {
+	<ul class="items">
+		for _, t := range items {
+			<li>
+				@stateMark(p, t.Status)
+				<span class="grow"><a class="title" href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></span>
+				<span class={ "diff diff-" + strconv.Itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + strconv.Itoa(t.Difficulty)) }</span>
+				<span class="chip num">{ p.ShortPoints(t.Points) }</span>
+			</li>
+		}
+	</ul>
+}
+
+templ articleRows(p Page, items []ArticleLink, withTime bool) {
+	<ul class="items">
+		for _, a := range items {
+			<li>
+				<span class="state">
+					<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"></path></svg>
+				</span>
+				<span class="grow">
+					<a class="title" href={ templ.SafeURL("/articles/" + a.Slug) }>{ a.Title }</a>
+					if withTime {
+						<br/>
+						<span class="xs muted">{ p.Tf("article.minutes", a.Minutes) }</span>
+					}
+				</span>
+				if !withTime {
+					<span class="chip">{ p.T("topic.article") }</span>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// Track shows the topics of one track in order, with the progress.
+templ Track(p Page, t TrackView) {
+	@layout(p, p.T("track."+t.Track)) {
+		<section class={ t.cls() }>
+			<div class="page-head">
+				<div>
+					<p class="eyebrow">{ p.T("track.eyebrow") }</p>
+					<h1>{ p.T("track." + t.Track + ".heading") }</h1>
+				</div>
+				<div class="segment" role="group" aria-label={ p.T("track.eyebrow") }>
+					for _, name := range []string{"attack", "defence"} {
+						<a
+							class="seg"
+							href={ templ.SafeURL("/tracks/" + name) }
+							if name == t.Track {
+								aria-current="page"
+							}
+						>{ trackMark(name) } { p.T("track." + name) }</a>
+					}
+				</div>
+			</div>
+			if !t.Guest && t.Total > 0 {
+				<div class="stack">
+					<p class="muted">{ p.Tf("track.progress", t.Done, t.Total) }</p>
+					<progress value={ strconv.Itoa(t.Done) } max={ strconv.Itoa(t.Total) }>{ p.Tf("track.progress", t.Done, t.Total) }</progress>
+				</div>
+			}
+			if len(t.Topics) > 0 {
+				<p class="small muted">{ p.T("track.free") }</p>
+			}
+			if t.Fallback {
+				<p class="help">† { p.T("task.fallback") }</p>
+			}
+			if len(t.Topics) == 0 {
+				<div class="empty">
+					<h2>{ p.T("track.empty.title") }</h2>
+					<p>{ p.T("track.empty.text") }</p>
+				</div>
+			} else {
+				<ol class="path">
+					for i, tp := range t.Topics {
+						<li class={ pathClass(tp) }>
+							<span class="node" aria-hidden="true">
+								if tp.Finished() {
+									✓
+								} else {
+									{ strconv.Itoa(i + 1) }
+								}
+							</span>
+							<section class={ "card", templ.KV("card-accent", tp.Now) }>
+								<div class="card-head">
+									<h2><a href={ templ.SafeURL("/topics/" + tp.Slug) }>{ tp.Title }</a></h2>
+									if !t.Guest && tp.Total > 0 {
+										<span class="chip num">{ p.Tf("track.topic.count", tp.Done, tp.Total) }</span>
+									}
+								</div>
+								if tp.Description != "" {
+									<p class="muted small">{ tp.Description }</p>
+								}
+								@articleRows(p, tp.Articles, false)
+								@taskRows(p, tp.Tasks)
+							</section>
+						</li>
+					}
+				</ol>
+			}
+		</section>
+	}
+}
+
+func pathClass(t TopicBlock) string {
+	switch {
+	case t.Finished():
+		return "done"
+	case t.Now:
+		return "now"
+	}
+	return ""
+}
+
+// Topic shows one topic: its tasks and what to read.
+templ Topic(p Page, t TopicView) {
+	@layout(p, t.Topic.Title) {
+		<section class={ t.cls() }>
+			<p class="crumbs"><a href={ templ.SafeURL("/tracks/" + t.Track) }>{ trackMark(t.Track) } { p.T("track." + t.Track) }</a> / { t.Topic.Title }</p>
+			<div class="page-head">
+				<div>
+					<h1>{ t.Topic.Title }</h1>
+					if t.Topic.Description != "" {
+						<p class="muted">{ t.Topic.Description }</p>
+					}
+				</div>
+				if !t.Guest && t.Topic.Total > 0 {
+					<span class="chip num">{ p.Tf("topic.progress", t.Topic.Done, t.Topic.Total) }</span>
+				}
+			</div>
+			if !t.Guest && t.Topic.Total > 0 {
+				<progress value={ strconv.Itoa(t.Topic.Done) } max={ strconv.Itoa(t.Topic.Total) }>{ p.Tf("topic.progress", t.Topic.Done, t.Topic.Total) }</progress>
+			}
+			if t.Fallback {
+				<p class="help">† { p.T("task.fallback") }</p>
+			}
+			<div class="cols">
+				<section class="card">
+					<div class="card-head"><h2>{ p.T("topic.tasks") }</h2></div>
+					if len(t.Topic.Tasks) == 0 {
+						<p class="muted">{ p.T("topic.tasks.empty") }</p>
+					} else {
+						@taskRows(p, t.Topic.Tasks)
+					}
+				</section>
+				<section class="card">
+					<div class="card-head"><h2>{ p.T("topic.read") }</h2></div>
+					if len(t.Topic.Articles) == 0 {
+						<p class="muted">{ p.T("topic.read.empty") }</p>
+					} else {
+						@articleRows(p, t.Topic.Articles, true)
+					}
+				</section>
+			</div>
+		</section>
+	}
+}

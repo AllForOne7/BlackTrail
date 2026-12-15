@@ -1,0 +1,414 @@
+package views
+
+import "strconv"
+
+func articleHeading(p Page, f ArticleForm) string {
+	if f.ID == 0 {
+		return p.T("ed.new.article")
+	}
+	if f.TitleForHeading != "" {
+		return f.TitleForHeading
+	}
+	return p.T("ed.nav.articles")
+}
+
+func articleAction(f ArticleForm) templ.SafeURL {
+	if f.ID == 0 {
+		return "/admin/articles"
+	}
+	return templ.SafeURL("/admin/articles/" + strconv.FormatInt(f.ID, 10))
+}
+
+// ---------- article list ----------
+templ AdminArticlesPage(p Page, v AdminArticles) {
+	@adminShell(p, p.T("ed.nav.articles"), "articles") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.articles") }</h1>
+				if !v.Admin {
+					<p class="muted small">{ p.T("ed.articles.own") }</p>
+				}
+			</div>
+			<a class="btn btn-primary" href="/admin/articles/new">
+				@icon("plus")
+				{ p.T("ed.new.article") }
+			</a>
+		</div>
+		@flash(p, v.Flash)
+		<form class="filters-bar" method="get" action="/admin/articles" role="search" aria-label={ p.T("ed.filters") } data-autosubmit>
+			<div class="field grow">
+				<label class="sr" for="fq">{ p.T("ed.search") }</label>
+				<input class="input" id="fq" type="search" name="q" value={ v.Query } placeholder={ p.T("ed.search.ph") } maxlength="100"/>
+			</div>
+			<div class="field">
+				<label class="sr" for="ftr">{ p.T("ed.col.track") }</label>
+				<select class="input" id="ftr" name="track">
+					@option("", p.T("ed.filter.alltracks"), v.Track)
+					@option("attack", p.T("track.attack"), v.Track)
+					@option("defence", p.T("track.defence"), v.Track)
+				</select>
+			</div>
+			<div class="field">
+				<label class="sr" for="fst">{ p.T("ed.col.status") }</label>
+				<select class="input" id="fst" name="status">
+					@option("", p.T("ed.filter.allstatuses"), v.Status)
+					@option("draft", p.T("ed.status.draft"), v.Status)
+					@option("published", p.T("ed.status.published"), v.Status)
+				</select>
+			</div>
+			if v.Admin {
+				<div class="field">
+					<label class="sr" for="fau">{ p.T("ed.col.author") }</label>
+					<input class="input" id="fau" type="text" name="author" value={ v.Author } placeholder={ p.T("ed.col.author") } maxlength="32" autocomplete="off"/>
+				</div>
+			}
+			<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+			if v.Filtered {
+				<a class="btn btn-ghost" href="/admin/articles">{ p.T("ed.filter.reset") }</a>
+			}
+		</form>
+		if len(v.Rows) == 0 {
+			<div class="empty">
+				@icon("book")
+				if v.Filtered {
+					<h2>{ p.T("ed.articles.none.title") }</h2>
+					<p>{ p.T("ed.articles.none.text") }</p>
+					<a class="btn" href="/admin/articles">{ p.T("ed.filter.reset") }</a>
+				} else {
+					<h2>{ p.T("ed.articles.empty.title") }</h2>
+					<p>{ p.T("ed.articles.empty.text") }</p>
+					<a class="btn btn-primary" href="/admin/articles/new">{ p.T("ed.articles.empty.cta") }</a>
+				}
+			</div>
+		} else {
+			<div class="card card-flush">
+				@articleTable(p, v.Rows, v.Admin)
+			</div>
+			<nav class="pager" aria-label={ p.T("ed.pages") }>
+				<span class="small muted">{ p.Tf("ed.pager.total", len(v.Rows), v.Total) }</span>
+				<span class="row">
+					if v.PrevURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.PrevURL) }>← { p.T("ed.prev") }</a>
+					}
+					<span class="small muted">{ p.Tf("ed.pager.page", v.Page, v.Pages) }</span>
+					if v.NextURL != "" {
+						<a class="btn btn-sm" href={ templ.SafeURL(v.NextURL) }>{ p.T("ed.next") } →</a>
+					}
+				</span>
+			</nav>
+		}
+	}
+}
+
+templ articleTable(p Page, rows []AdminArticle, admin bool) {
+	<table class="table cards">
+		<caption class="sr">{ p.T("ed.nav.articles") }</caption>
+		<thead>
+			<tr>
+				<th scope="col">{ p.T("ed.col.title") }</th>
+				<th scope="col">{ p.T("ed.col.topic") }</th>
+				<th scope="col" class="r">{ p.T("ed.col.links") }</th>
+				<th scope="col">{ p.T("ed.col.status") }</th>
+				<th scope="col">{ p.T("ed.col.updated") }</th>
+				if admin {
+					<th scope="col">{ p.T("ed.col.author") }</th>
+				}
+				<th scope="col"><span class="sr">{ p.T("ed.col.actions") }</span></th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, a := range rows {
+				<tr>
+					<td class="lead-cell">
+						<a href={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(a.ID, 10)) }>{ a.Title }</a>
+						if a.Fallback {
+							<span class="muted" title={ p.T("task.fallback.short") }>†</span>
+						}
+					</td>
+					<td data-l={ p.T("ed.col.topic") }>
+						@adminTrack(p, a.Track)
+						{ a.Topic }
+					</td>
+					<td data-l={ p.T("ed.col.links") } class="num r">{ strconv.Itoa(a.Tasks) }</td>
+					<td data-l={ p.T("ed.col.status") }>@adminStatus(p, a.Status)</td>
+					<td data-l={ p.T("ed.col.updated") } class="small">{ a.Updated }</td>
+					if admin {
+						<td data-l={ p.T("ed.col.author") } class="small">{ a.Author }</td>
+					}
+					<td data-l={ p.T("ed.col.actions") }>
+						<a class="btn btn-sm" href={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(a.ID, 10)) }>{ p.T("ed.edit") }</a>
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+// ---------- article form ----------
+templ AdminArticleFormPage(p Page, f ArticleForm) {
+	@adminShell(p, articleHeading(p, f), "articles") {
+		<p class="crumbs"><a href="/admin/articles">← { p.T("ed.nav.articles") }</a></p>
+		<div class="page-head">
+			<div class="row">
+				<h1>{ articleHeading(p, f) }</h1>
+				if f.ID != 0 {
+					@adminStatus(p, f.Status)
+				}
+			</div>
+		</div>
+		@flash(p, f.Flash)
+		@formBanner(p, f.Banner, f.Kind)
+		if f.Preview {
+			<p class="alert alert-warn" role="status">@icon("eye")<span>{ p.T("ed.preview.note") }</span></p>
+		}
+		if f.Status == "published" {
+			<p class="alert alert-warn" role="note">@icon("eye")<span>{ p.T("ed.article.live") }</span></p>
+		}
+		<form method="post" action={ articleAction(f) } class="editor ed-a" novalidate>
+			<input type="hidden" name="version" value={ f.Version }/>
+			<button class="sr" type="submit" name="action" value="save" tabindex="-1">{ p.T("ed.save") }</button>
+			<div class="stack">
+				<section class="card stack">
+					<h2 class="label">{ p.T("ed.sec.article") }</h2>
+					@pairInput(p, p.T("ed.title"), "title", f.TitleUK, f.TitleEN, f.Errors, 200, "")
+					<div class="split">
+						<div class="field">
+							<label for="topic">{ p.T("ed.col.topic") }</label>
+							<select
+								class="input"
+								id="topic"
+								name="topic"
+								if f.Errors["topic"] != "" {
+									aria-invalid="true"
+									aria-describedby="topic-e"
+								}
+							>
+								<option value="0">{ p.T("ed.article.notopic") }</option>
+								for _, t := range f.Topics {
+									<option
+										value={ strconv.FormatInt(t.ID, 10) }
+										if t.ID == f.TopicID {
+											selected
+										}
+									>{ t.Title }</option>
+								}
+							</select>
+							if f.Errors["topic"] != "" {
+								@fieldError(p, "topic-e", f.Errors, "topic")
+							} else {
+								<p class="help">{ p.T("ed.article.topic.help") }</p>
+							}
+						</div>
+						<div class="field">
+							<label for="slug">{ p.T("ed.slug") }</label>
+							<input
+								class="input mono"
+								id="slug"
+								name="slug"
+								value={ f.Slug }
+								maxlength="80"
+								readonly?={ f.SlugLocked }
+								autocomplete="off"
+								spellcheck="false"
+								if f.Errors["slug"] != "" {
+									aria-invalid="true"
+									aria-describedby="slug-e"
+								}
+							/>
+							if f.Errors["slug"] != "" {
+								@fieldError(p, "slug-e", f.Errors, "slug")
+							} else if f.SlugLocked {
+								<p class="help">{ p.T("ed.locked.help") }</p>
+							} else {
+								<p class="help">{ p.T("ed.slug.help") }</p>
+							}
+						</div>
+					</div>
+					@pairText(p, p.T("ed.body.article"), "body", f.BodyUK, f.BodyEN, 18, f.Errors, p.T("ed.article.body.help"))
+					<div class="row">
+						<button class="btn" type="submit" name="action" value="preview">
+							@icon("eye")
+							{ p.T("ed.preview.btn") }
+						</button>
+					</div>
+				</section>
+				if f.Preview {
+					<section class="card stack" id="preview">
+						<h2 class="label">{ p.T("ed.preview") }</h2>
+						<div class="split">
+							@previewPane(p, "UK", "uk", f.PreviewUK, f.MinutesUK)
+							@previewPane(p, "EN", "en", f.PreviewEN, f.MinutesEN)
+						</div>
+					</section>
+				}
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("ed.sec.links") }</h2>
+					@fieldError(p, "links-e", f.Errors, "links")
+					if len(f.Links) == 0 {
+						<p class="muted small">{ p.T("ed.links.none") }</p>
+					} else {
+						<ul class="items">
+							for _, l := range f.Links {
+								<li>
+									@icon("task")
+									<label class="check grow">
+										<input type="checkbox" name="link" value={ strconv.FormatInt(l.ID, 10) } checked/>
+										<span>{ l.Title }</span>
+									</label>
+									@adminStatus(p, l.Status)
+								</li>
+							}
+						</ul>
+					}
+					if len(f.Choices) > 0 {
+						<div class="field">
+							<label for="link_add">{ p.T("ed.links.add") }</label>
+							<select class="input" id="link_add" name="link_add">
+								<option value="0">{ p.T("ed.links.choose") }</option>
+								for _, c := range f.Choices {
+									<option value={ strconv.FormatInt(c.ID, 10) }>{ c.Title }</option>
+								}
+							</select>
+						</div>
+					}
+					<p class="help">{ p.T("ed.links.help") }</p>
+				</section>
+				@imagesCard(p, f)
+			</div>
+			<aside class="stack pub-panel">
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("ed.sec.publish") }</h2>
+					<ul class="items small check-list">
+						for _, c := range f.Checks {
+							<li>
+								if c.OK {
+									<span class="ok">@icon("check")</span>
+								} else if c.Warn {
+									<span class="warn">@icon("warn")</span>
+								} else {
+									<span class="muted">@icon("x")</span>
+								}
+								<span class="grow">{ c.Text }</span>
+							</li>
+						}
+					</ul>
+					<div class="stack-sm">
+						if f.Status == "published" {
+							<button class="btn btn-primary btn-block" type="submit" name="action" value="save">{ p.T("ed.save.changes") }</button>
+							<button class="btn btn-block" type="submit" name="action" value="unpublish">{ p.T("ed.unpublish") }</button>
+							<a class="btn btn-block" href={ templ.SafeURL(f.PublicURL) }>{ p.T("ed.preview.open") }</a>
+						} else {
+							<button class="btn btn-block" type="submit" name="action" value="save">
+								if f.ID == 0 {
+									{ p.T("ed.create") }
+								} else {
+									{ p.T("ed.save.draft") }
+								}
+							</button>
+							<button class="btn btn-primary btn-block" type="submit" name="action" value="publish">{ p.T("ed.publish") }</button>
+						}
+					</div>
+				</section>
+				if f.ID != 0 {
+					<section class="card stack-sm">
+						<h2 class="label">{ p.T("ed.sec.about") }</h2>
+						<dl class="meta">
+							<dt>{ p.T("ed.col.author") }</dt>
+							<dd>{ f.Author }</dd>
+							<dt>{ p.T("ed.created") }</dt>
+							<dd>{ f.Created }</dd>
+							<dt>{ p.T("ed.col.updated") }</dt>
+							<dd>{ f.Updated }</dd>
+						</dl>
+						if f.CanDelete {
+							<details class="confirm">
+								<summary class="btn btn-sm btn-danger">{ p.T("ed.delete") }…</summary>
+								<div class="stack-sm">
+									<p class="small">{ p.T("ed.adelete.text") }</p>
+									<button class="btn btn-danger btn-block" type="submit" name="action" value="delete">{ p.T("ed.delete.confirm") }</button>
+								</div>
+							</details>
+						}
+					</section>
+				}
+			</aside>
+		</form>
+		if f.ImagesEditable {
+			<form id="image-upload" method="post" action={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(f.ID, 10) + "/images") } enctype="multipart/form-data"></form>
+			<form id="image-ops" method="post"></form>
+		}
+	}
+}
+
+// imagesCard lists the pictures of an article and takes a new one. Its
+// controls belong to the two small forms after the main one (the form
+// attribute), because a form cannot sit inside another.
+templ imagesCard(p Page, f ArticleForm) {
+	<section class="card stack-sm" id="images">
+		<h2 class="label">{ p.T("ed.sec.images") }</h2>
+		if f.ID == 0 {
+			<p class="muted small">{ p.T("ed.images.new") }</p>
+		} else {
+			if len(f.Images) == 0 {
+				<p class="muted small">{ p.T("ed.images.none") }</p>
+			} else {
+				<ul class="items">
+					for _, im := range f.Images {
+						<li class="image-row">
+							<img class="thumb" src={ templ.SafeURL(im.URL) } alt="" width="64" height="64" loading="lazy"/>
+							<span class="grow">
+								<code class="mono small">{ im.Snippet }</code>
+								<br/>
+								<span class="xs muted">{ im.Type } · { im.Size }</span>
+								if im.Used {
+									<span class="chip chip-ok">{ p.T("ed.image.used") }</span>
+								}
+							</span>
+							if f.ImagesEditable {
+								<details class="confirm">
+									<summary class="btn btn-sm btn-danger">{ p.T("ed.file.delete") }…</summary>
+									<div class="stack-sm">
+										<p class="small">{ p.T("ed.image.delete.text") }</p>
+										<button
+											class="btn btn-danger btn-block"
+											type="submit"
+											form="image-ops"
+											formmethod="post"
+											formaction={ templ.SafeURL("/admin/articles/" + strconv.FormatInt(f.ID, 10) + "/images/" + strconv.FormatInt(im.ID, 10) + "/delete") }
+										>{ p.T("ed.image.delete.confirm") }</button>
+									</div>
+								</details>
+							}
+						</li>
+					}
+				</ul>
+			}
+			if f.ImagesEditable {
+				<div class="field">
+					<label for="image">{ p.T("ed.image.choose") }</label>
+					<input class="input" id="image" type="file" name="file" form="image-upload" accept="image/png,image/jpeg,image/gif,image/webp" required/>
+				</div>
+				<button class="btn" type="submit" form="image-upload">
+					@icon("plus")
+					{ p.T("ed.image.add") }
+				</button>
+				<p class="help">{ p.T("ed.images.help") }</p>
+			}
+		}
+	</section>
+}
+
+// previewPane shows one language of the text as readers will see it.
+templ previewPane(p Page, label, lang, html string, minutes int) {
+	<div class="stack-sm">
+		<h3 class="small muted">{ label }</h3>
+		if html == "" {
+			<p class="muted small">{ p.T("ed.preview.empty") }</p>
+		} else {
+			<article class="prose" lang={ lang }>
+				<p class="muted small">{ p.Tf("ed.preview.min", minutes) }</p>
+				@templ.Raw(html)
+			</article>
+		}
+	</div>
+}

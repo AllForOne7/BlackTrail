@@ -25,6 +25,8 @@ type Config struct {
 	// TrustedProxies are the networks of reverse proxies whose X-Forwarded-For
 	// header is believed. Empty means the address of the connection is used.
 	TrustedProxies []netip.Prefix
+	// DataDir holds the files of tasks (in its "files" subdirectory).
+	DataDir string
 	// AnswerKey keys the HMAC of the answers. It lives only in the environment:
 	// a copy of the database alone does not reveal the answers. Empty when unset;
 	// the commands that check or store answers refuse to start without it.
@@ -45,9 +47,13 @@ func Load(getenv func(string) string) (Config, error) {
 		Addr:               getenv("BLACKTRAIL_ADDR"),
 		DatabaseURL:        getenv("BLACKTRAIL_DATABASE_URL"),
 		MigrateDatabaseURL: getenv("BLACKTRAIL_MIGRATE_DATABASE_URL"),
+		DataDir:            getenv("BLACKTRAIL_DATA_DIR"),
 	}
 	if c.Addr == "" {
 		c.Addr = ":8000"
+	}
+	if c.DataDir == "" {
+		c.DataDir = "/data"
 	}
 	if _, _, err := net.SplitHostPort(c.Addr); err != nil {
 		return Config{}, fmt.Errorf("BLACKTRAIL_ADDR: %w", err)

@@ -79,7 +79,7 @@ type stubSeed struct {
 	key     []byte
 }
 
-func (s *stubSeed) SeedDemo(_ context.Context, key []byte, _ string) (bool, error) {
+func (s *stubSeed) SeedDemo(_ context.Context, key []byte, _, _ string) (bool, error) {
 	s.key = key
 	return s.created, nil
 }

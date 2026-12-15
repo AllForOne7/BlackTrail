@@ -12,10 +12,10 @@ templ layout(p Page, title string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } · BlackTrail</title>
-			<link rel="stylesheet" href="/static/app.css"/>
-			<link rel="icon" href="/static/mark.svg" type="image/svg+xml"/>
-			<script src="/static/forms.js" defer></script>
-			<script src="/static/task.js" defer></script>
+			<link rel="stylesheet" href={ p.Asset("app.css") }/>
+			<link rel="icon" href={ p.Asset("mark.svg") } type="image/svg+xml"/>
+			<script src={ p.Asset("forms.js") } defer></script>
+			<script src={ p.Asset("task.js") } defer></script>
 		</head>
 		<body>
 			<a class="skip" href="#content">{ p.T("skip") }</a>
@@ -79,10 +79,12 @@ templ Home(p Page) {
 			<div class="card card-accent stack-sm">
 				<h2>{ p.T("track.attack") }</h2>
 				<p class="muted">{ p.T("track.attack.text") }</p>
+				<p><a class="btn" href="/tracks/attack">{ p.T("home.track.open") }</a></p>
 			</div>
 			<div class="card card-accent track-defence stack-sm">
 				<h2>{ p.T("track.defence") }</h2>
 				<p class="muted">{ p.T("track.defence.text") }</p>
+				<p><a class="btn" href="/tracks/defence">{ p.T("home.track.open") }</a></p>
 			</div>
 		</section>
 	}

@@ -110,7 +110,7 @@ func localPath(next string) string {
 
 // page collects what every template needs.
 func (s *server) page(r *http.Request) views.Page {
-	p := views.Page{Lang: language(r), Path: localPath(r.URL.RequestURI())}
+	p := views.Page{Lang: language(r), Path: localPath(r.URL.RequestURI()), Version: assetVersion}
 	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
 		p.Theme = c.Value
 	}

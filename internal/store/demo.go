@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/AllForOne7/BlackTrail/internal/files"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
 )
 
@@ -61,7 +63,7 @@ var demoTasks = []demoTask{
 // SeedDemo adds a demo topic with two tasks, for trying the platform. It does
 // nothing when they exist. The answers are stored as HMAC under key, like any
 // other answer. The action is written to the audit log.
-func (s *Store) SeedDemo(ctx context.Context, key []byte, actor string) (created bool, err error) {
+func (s *Store) SeedDemo(ctx context.Context, key []byte, dataDir, actor string) (created bool, err error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return false, err
@@ -69,6 +71,14 @@ func (s *Store) SeedDemo(ctx context.Context, key []byte, actor string) (created
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var topicID int64
+	var stored []string // keys of files written to disk, removed again if the transaction fails
+	defer func() {
+		if err != nil {
+			for _, k := range stored {
+				_ = files.New(dataDir).Remove(k)
+			}
+		}
+	}()
 	err = tx.QueryRow(ctx, `
 		INSERT INTO topics (track, slug, position, status, title_uk, title_en, description_uk, description_en)
 		VALUES ('attack', 'demo-hidden-paths', 1, 'published', 'Приховані шляхи (демо)', 'Hidden paths (demo)',
@@ -109,8 +119,77 @@ func (s *Store) SeedDemo(ctx context.Context, key []byte, actor string) (created
 			}
 		}
 	}
+	if err := seedDemoArticle(ctx, tx, topicID, dataDir, &stored); err != nil {
+		return false, err
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO audit_log (actor_handle, action, target_type, target_id) VALUES ($1, 'demo.seed', 'topic', $2)`, actor, topicID); err != nil {
 		return false, fmt.Errorf("writing the audit log: %w", err)
 	}
 	return true, tx.Commit(ctx)
+}
+
+const demoArticleUK = `Файл ` + "`robots.txt`" + ` лежить у корені сайту й підказує пошуковим роботам, куди їм не заходити. Це прохання, а не захист: прочитати його може будь-хто.
+
+## Як виглядає файл
+
+    User-agent: *
+    Disallow: /admin/
+    Disallow: /old-shop/
+
+Кожен рядок ` + "`Disallow`" + ` — це адреса, яку власник не хотів би бачити в пошуку. Для дослідника це список місць, які варто перевірити першими.
+
+## Чому це небезпечно
+
+Якщо каталог закрито тільки записом у ` + "`robots.txt`" + `, він відкритий. Доступ має обмежувати сервер: перевіркою прав або тим, що файлу там просто немає.
+
+## Що робити власнику
+
+- Прибирати резервні копії з веб-каталогу.
+- Не перелічувати в ` + "`robots.txt`" + ` те, що треба приховати.`
+
+const demoArticleEN = `The ` + "`robots.txt`" + ` file sits in the root of a site and tells search robots where not to go. It is a request, not protection: anybody can read it.
+
+## What the file looks like
+
+    User-agent: *
+    Disallow: /admin/
+    Disallow: /old-shop/
+
+Every ` + "`Disallow`" + ` line is an address the owner would rather not see in a search. For a researcher it is a list of places to check first.
+
+## Why it is dangerous
+
+If a directory is closed only by a line in ` + "`robots.txt`" + `, it is open. Access has to be limited by the server: by a permission check, or by the file simply not being there.
+
+## What an owner should do
+
+- Keep backup copies out of the web directory.
+- Do not list in ` + "`robots.txt`" + ` what has to stay hidden.`
+
+// seedDemoArticle adds the demo article, links it to the first demo task and
+// attaches a demo file to that task.
+func seedDemoArticle(ctx context.Context, tx pgx.Tx, topicID int64, dataDir string, stored *[]string) error {
+	var articleID, taskID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO articles (topic_id, slug, position, status, title_uk, title_en, body_uk, body_en)
+		VALUES ($1, 'demo-robots-txt', 1, 'published', 'Що розповідає robots.txt', 'What robots.txt tells', $2, $3) RETURNING id`,
+		topicID, demoArticleUK, demoArticleEN).Scan(&articleID); err != nil {
+		return fmt.Errorf("creating the demo article: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE slug = 'demo-forgotten-backup'`).Scan(&taskID); err != nil {
+		return fmt.Errorf("finding the demo task: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO task_articles (task_id, article_id, position) VALUES ($1, $2, 1)`, taskID, articleID); err != nil {
+		return fmt.Errorf("linking the demo article: %w", err)
+	}
+	content := "HTTP/1.1 200 OK\r\nServer: shop-engine/2.3\r\nX-Powered-By: PHP/5.6\r\nContent-Type: text/html\r\n"
+	key, size, err := files.New(dataDir).Save(strings.NewReader(content), 1<<20)
+	if err != nil {
+		return fmt.Errorf("storing the demo file: %w", err)
+	}
+	*stored = append(*stored, key)
+	if _, err := tx.Exec(ctx, `INSERT INTO task_files (task_id, name, size, storage_key) VALUES ($1, 'headers.txt', $2, $3)`, taskID, size, key); err != nil {
+		return fmt.Errorf("recording the demo file: %w", err)
+	}
+	return nil
 }

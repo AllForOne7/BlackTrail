@@ -1,0 +1,53 @@
+/* Styles of the editor. They add to app.css and use its tokens. No inline styles: the pages run under a strict CSP. */
+.admin .page-head { display:flex; flex-wrap:wrap; gap:var(--sp-3); align-items:flex-start; justify-content:space-between; margin-bottom:var(--sp-5) }
+.admin .page-head h1 { overflow-wrap:anywhere }
+.admin .pad { padding:var(--sp-5) }
+.admin .dash { grid-template-columns:minmax(0,2fr) minmax(280px,1fr) }
+.admin .card-flush .card-head.pad { padding:var(--sp-4) var(--sp-5); margin:0; border-bottom:1px solid var(--line) }
+.admin .table th { background:var(--s2) }
+.admin .table.cards td.lead-cell a { font-size:var(--t-md) }
+.admin .kpis { margin-bottom:var(--sp-5) }
+.admin .kpi { text-decoration:none; color:inherit; display:block }
+.admin a.kpi:hover { border-color:var(--accent) }
+.admin .kpi strong { font-family:var(--mono) }
+.admin .alert { margin-bottom:var(--sp-4) }
+.admin .alert svg { width:18px; height:18px; flex:none; margin-top:2px }
+.admin .alert-warn { border-left-color:var(--warn) }
+.admin .chip svg, .admin .ok svg, .admin .warn svg { width:14px; height:14px }
+.admin .items svg { width:16px; height:16px }
+.admin .ed-a { grid-template-columns:minmax(0,1fr) 320px }
+.admin .pub-panel { position:sticky; top:76px; align-self:start }
+.admin fieldset { border:0; padding:0; min-width:0 }
+.admin .md-area { line-height:1.7; min-height:140px; resize:vertical }
+.admin .secret { display:flex; flex-wrap:wrap; gap:var(--sp-3); align-items:center; padding:var(--sp-3); background:var(--sunk); border:1px dashed var(--edge); border-radius:var(--r-ctl) }
+.admin .question { padding:var(--sp-4); border:1px solid var(--line); border-radius:var(--r-card); background:var(--bg) }
+.admin .check { display:inline-flex; align-items:center; gap:var(--sp-2); cursor:pointer; font-size:var(--t-sm) }
+.admin .check input { width:18px; height:18px }
+.admin .meta { display:grid; grid-template-columns:auto 1fr; gap:var(--sp-1) var(--sp-3); font-size:var(--t-sm) }
+.admin .meta dt { color:var(--muted) } .admin .meta dd { margin:0 }
+.admin details.confirm, .admin details.replace { display:grid; gap:var(--sp-2) }
+.admin details > summary { cursor:pointer; list-style:none; width:fit-content }
+.admin details > summary::-webkit-details-marker { display:none }
+.admin .filters-bar { display:flex; flex-wrap:wrap; gap:var(--sp-2); align-items:center; margin-bottom:var(--sp-4) }
+.admin .filters-bar .field { min-width:140px } .admin .filters-bar .field.grow { min-width:220px }
+.admin .filters-bar .input { min-height:40px }
+.admin .pager { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--sp-3); margin-top:var(--sp-4) }
+.admin .table .r { text-align:right }
+.admin .table .row { gap:var(--sp-2) }
+.admin .btn-icon svg { margin:auto; width:16px; height:16px }
+.admin .btn[disabled] { opacity:.5; cursor:not-allowed }
+.admin .empty svg { width:32px; height:32px }
+.admin .thumb { width:64px; height:64px; object-fit:cover; border-radius:var(--r-ctl); border:1px solid var(--line); background:var(--sunk); flex:none }
+.admin .image-row { align-items:flex-start }
+.admin .items li { flex-wrap:wrap }
+.admin input[type=file] { padding:var(--sp-2) }
+.admin .bottom { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr }
+.admin .topbar .account { max-width:12ch; overflow:hidden; text-overflow:ellipsis }
+@media (min-width:720px) {
+  .admin .table .row { flex-wrap:nowrap; align-items:center }
+  .admin .table td:last-child { white-space:nowrap }
+}
+@media (max-width:1079px) {
+  .admin .dash, .admin .ed-a { grid-template-columns:minmax(0,1fr) }
+  .admin .pub-panel { position:static }
+}
