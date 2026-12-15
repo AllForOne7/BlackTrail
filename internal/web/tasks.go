@@ -18,6 +18,7 @@ type Learning interface {
 	Page(ctx context.Context, slug string, userID int64) (learn.Page, error)
 	Answer(ctx context.Context, userID int64, slug string, questionID int64, answer string) (learn.Verdict, error)
 	OpenHint(ctx context.Context, userID int64, slug string, hintID int64) error
+	Catalog(ctx context.Context, userID int64, f learn.Filter) (learn.Catalog, error)
 }
 
 // task shows the task. A guest reads the condition; the rest needs an account.
@@ -163,4 +164,64 @@ func (s *server) openHint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/tasks/"+slug+"#hints", http.StatusSeeOther)
+}
+
+// catalog lists the tasks. The filter is in the address, so a page can be
+// shared and the Back button works; nothing about the visitor is in it.
+func (s *server) catalog(w http.ResponseWriter, r *http.Request) {
+	if s.Learn == nil {
+		s.notFound(w, r)
+		return
+	}
+	q := r.URL.Query()
+	f := learn.Filter{Query: q.Get("q"), Topic: q.Get("topic"), Sort: q.Get("sort"), Tracks: q["track"], Statuses: q["status"]}
+	for _, d := range q["diff"] {
+		if n, err := strconv.Atoi(d); err == nil {
+			f.Diffs = append(f.Diffs, n)
+		}
+	}
+	var userID int64
+	if id := identity(r); id != nil {
+		userID = id.ID
+	}
+	c, err := s.Learn.Catalog(r.Context(), userID, f)
+	if err != nil {
+		s.Log.Error("loading the catalog", "error", err, "request", requestID(r))
+		s.render(w, r, http.StatusInternalServerError, views.Message(s.page(r), "error.server.title", "error.server.text", requestID(r)))
+		return
+	}
+	p := s.page(r)
+	p.Path = "/tasks" // the language switch returns to the catalog without a stale filter in a POST
+	if r.URL.RawQuery != "" {
+		p.Path = "/tasks?" + r.URL.RawQuery
+	}
+	s.render(w, r, http.StatusOK, views.Catalog(p, catalogView(p, c)))
+}
+
+func catalogView(p views.Page, c learn.Catalog) views.CatalogView {
+	out := views.CatalogView{
+		Total: c.Total, Shown: len(c.Items), Guest: c.Guest, Query: c.Filter.Query, Topic: c.Filter.Topic,
+		Sort: c.Filter.Sort, Tracks: c.Filter.Tracks, Statuses: c.Filter.Statuses, Active: c.Filter.Active(),
+	}
+	for _, d := range c.Filter.Diffs {
+		out.Diffs = append(out.Diffs, strconv.Itoa(d))
+	}
+	for _, t := range c.Topics {
+		title, _ := t.Title.Pick(p.Lang)
+		out.Topics = append(out.Topics, views.TopicOption{Slug: t.Slug, Title: title})
+	}
+	for _, t := range c.Items {
+		title, fb1 := t.Title.Pick(p.Lang)
+		summary, fb2 := t.Summary.Pick(p.Lang)
+		topic, fb3 := t.TopicTitle.Pick(p.Lang)
+		item := views.CatalogItem{
+			Slug: t.Slug, Title: title, Summary: summary, Topic: topic, Track: t.Track, Difficulty: t.Difficulty,
+			Points: t.Points, Fallback: fb1 || fb2 || fb3,
+		}
+		if !c.Guest {
+			item.Status = t.Status()
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out
 }

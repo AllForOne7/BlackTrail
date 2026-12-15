@@ -2,10 +2,12 @@ package web
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,8 @@ import (
 )
 
 type fakeLearn struct {
+	catalog learn.Catalog
+	filter  learn.Filter
 	page    learn.Page
 	verdict learn.Verdict
 	err     error
@@ -238,5 +242,98 @@ func TestMarkdownIsSafe(t *testing.T) {
 	}
 	if renderMarkdown("") != "" {
 		t.Error("empty in, empty out")
+	}
+}
+
+func (f *fakeLearn) Catalog(_ context.Context, userID int64, flt learn.Filter) (learn.Catalog, error) {
+	f.filter = flt
+	c := f.catalog
+	c.Guest = userID == 0
+	return c, f.err
+}
+
+func sampleCatalog() learn.Catalog {
+	return learn.Catalog{Total: 2, Items: []learn.CatalogTask{
+		{Slug: "backup", Track: "attack", TopicSlug: "paths", Difficulty: 2, Points: 100, Questions: 2, Solved: 1, Earned: 40,
+			Title: learn.Text{UK: "Забута копія", EN: "Forgotten backup"}, Summary: learn.Text{UK: "Старий сайт прибрали."},
+			TopicTitle: learn.Text{UK: "Приховані шляхи"}},
+		{Slug: "logs", Track: "defence", TopicSlug: "logs", Difficulty: 1, Points: 40, Questions: 1, Solved: 1, Earned: 40,
+			Title: learn.Text{EN: "Who knocked"}, TopicTitle: learn.Text{UK: "Читання логів"}},
+	}, Topics: []learn.TopicOption{{Slug: "paths", Title: learn.Text{UK: "Приховані шляхи"}}, {Slug: "logs", Title: learn.Text{UK: "Читання логів"}}}}
+}
+
+func TestCatalogPageForGuestAndStudent(t *testing.T) {
+	fl := &fakeLearn{catalog: sampleCatalog()}
+	ts := learnServer(fl)
+	guest := taskGet(ts, "/tasks", false)
+	body := guest.Body.String()
+	if guest.Code != http.StatusOK || !strings.Contains(body, `href="/tasks/backup"`) || !strings.Contains(body, "Показано 2 з 2") {
+		t.Fatalf("guest catalog: %d", guest.Code)
+	}
+	for _, shown := range []string{"Забута копія", "Старий сайт прибрали.", "100 б.", "Середнє"} {
+		if !strings.Contains(body, shown) {
+			t.Errorf("a card must show %q", shown)
+		}
+	}
+	// A guest has no status: no filter and no chip.
+	if strings.Contains(body, `name="status"`) || strings.Contains(body, "Розпочаті") || strings.Contains(body, "Пройдені") {
+		t.Error("a guest must not see statuses")
+	}
+	// A card in another language than the page is marked.
+	if !strings.Contains(body, "† ") {
+		t.Error("a missing translation must be marked")
+	}
+	if !strings.Contains(body, `href="/tasks"`) {
+		t.Error("the header must lead to the catalog")
+	}
+	student := taskGet(ts, "/tasks", true).Body.String()
+	if !strings.Contains(student, `name="status"`) || !strings.Contains(student, "Розпочато") {
+		t.Error("a student must see statuses")
+	}
+}
+
+func TestCatalogReadsTheFilterFromTheAddress(t *testing.T) {
+	fl := &fakeLearn{catalog: sampleCatalog()}
+	ts := learnServer(fl)
+	taskGet(ts, "/tasks?q=copy&track=attack&track=defence&diff=2&diff=x&status=done&topic=paths&sort=points", true)
+	want := learn.Filter{Query: "copy", Tracks: []string{"attack", "defence"}, Diffs: []int{2}, Statuses: []string{"done"}, Topic: "paths", Sort: "points"}
+	if !reflect.DeepEqual(fl.filter, want) {
+		t.Errorf("filter %+v, want %+v", fl.filter, want)
+	}
+}
+
+func TestCatalogEscapesTheSearchText(t *testing.T) {
+	c := sampleCatalog()
+	c.Filter.Query = `"><script>alert(1)</script>`
+	ts := learnServer(&fakeLearn{catalog: c})
+	body := taskGet(ts, "/tasks?q=x", false).Body.String()
+	if strings.Contains(body, "<script>alert") {
+		t.Error("the search text must be escaped")
+	}
+}
+
+func TestCatalogEmptyStates(t *testing.T) {
+	ts := learnServer(&fakeLearn{catalog: learn.Catalog{}})
+	if body := taskGet(ts, "/tasks", false).Body.String(); !strings.Contains(body, "Завдань ще немає") {
+		t.Error("an empty platform must say so")
+	}
+	ts = learnServer(&fakeLearn{catalog: learn.Catalog{Total: 3, Filter: learn.Filter{Query: "zzz"}}})
+	body := taskGet(ts, "/tasks?q=zzz", false).Body.String()
+	if !strings.Contains(body, "Нічого не знайдено") || !strings.Contains(body, "Скинути фільтри") || !strings.Contains(body, "Показано 0 з 3") {
+		t.Error("no match must offer to clear the filters")
+	}
+}
+
+func TestCatalogFailureIsAnErrorPage(t *testing.T) {
+	ts := learnServer(&fakeLearn{err: errors.New("db down")})
+	if w := taskGet(ts, "/tasks", false); w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "db down") {
+		t.Errorf("%d", w.Code)
+	}
+}
+
+func TestHomeLeadsToTheCatalog(t *testing.T) {
+	ts := learnServer(&fakeLearn{})
+	if body := taskGet(ts, "/", false).Body.String(); !strings.Contains(body, `href="/tasks"`) {
+		t.Error("the home page must lead to the tasks")
 	}
 }

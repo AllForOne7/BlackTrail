@@ -93,6 +93,7 @@ func (s *server) routes() []route {
 		{"POST", "/login", public, s.login},
 		{"POST", "/logout", public, s.logout},
 		{"GET", "/forgot", public, s.forgot},
+		{"GET", "/tasks", public, s.catalog},
 		{"GET", "/tasks/{slug}", public, s.task},
 		{"POST", "/tasks/{slug}/answer", student, s.answer},
 		{"POST", "/tasks/{slug}/hint", student, s.openHint},

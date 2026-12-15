@@ -133,3 +133,20 @@ func (s *Store) RevealHint(ctx context.Context, userID, hintID int64, at time.Ti
 }
 
 func pgInt(v int64) pgtype.Int8 { return pgtype.Int8{Int64: v, Valid: true} }
+
+func (s *Store) Catalog(ctx context.Context, userID int64) ([]learn.CatalogTask, error) {
+	rows, err := s.q.CatalogTasks(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the catalog: %w", err)
+	}
+	out := make([]learn.CatalogTask, len(rows))
+	for i, r := range rows {
+		out[i] = learn.CatalogTask{
+			Slug: r.Slug, Position: int(r.Position), Difficulty: int(r.Difficulty),
+			Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, Summary: learn.Text{EN: r.SummaryEn, UK: r.SummaryUk},
+			TopicSlug: r.TopicSlug, Track: r.Track, TopicTitle: learn.Text{EN: r.TopicTitleEn, UK: r.TopicTitleUk},
+			Questions: int(r.Questions), Points: int(r.Points), Solved: int(r.Solved), Earned: int(r.Earned),
+		}
+	}
+	return out, nil
+}

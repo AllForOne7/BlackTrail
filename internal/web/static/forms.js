@@ -40,6 +40,21 @@
     }
   });
 
+  // Filters apply as soon as a box or a list changes; the button is there without a script.
+  document.addEventListener('change', function (e) {
+    var form = e.target.form;
+    if (form && form.hasAttribute('data-autosubmit') && e.target.type !== 'search') {
+      form.requestSubmit();
+    }
+  });
+
+  // On a narrow screen the filters start folded, unless some are set.
+  document.querySelectorAll('details.filters').forEach(function (d) {
+    if (window.matchMedia('(max-width: 1079px)').matches && d.dataset.count === '0') {
+      d.open = false;
+    }
+  });
+
   // Coming back with the Back button must not leave the form stuck.
   window.addEventListener('pageshow', function () {
     document.querySelectorAll('form[data-once]').forEach(reset);

@@ -312,3 +312,5 @@ func TestNewServiceNeedsAKey(t *testing.T) {
 	}()
 	NewService(Options{Store: newFake(), Key: []byte("short")})
 }
+
+func (f *fakeStore) Catalog(context.Context, int64) ([]CatalogTask, error) { return nil, nil }

@@ -211,3 +211,68 @@ func TestAnswersAreNotStoredAsText(t *testing.T) {
 		t.Errorf("a plain answer in the database: %d %v", n, err)
 	}
 }
+
+func TestCatalogThroughTheDatabase(t *testing.T) {
+	f, svc, alice, bob, qs := learnFixture(t)
+	slug := "demo-forgotten-backup"
+	find := func(c learn.Catalog, s string) learn.CatalogTask {
+		for _, it := range c.Items {
+			if it.Slug == s {
+				return it
+			}
+		}
+		t.Fatalf("%s is not in the catalog: %v", s, c.Items)
+		return learn.CatalogTask{}
+	}
+
+	c, err := svc.Catalog(ctx, 0, learn.Filter{})
+	if err != nil || c.Total != 2 || len(c.Items) != 2 || c.Items[0].Slug != slug || c.Items[1].Slug != "demo-open-directory" {
+		t.Fatalf("guest: %+v %v", c, err)
+	}
+	if first := find(c, slug); first.Points != 100 || first.Questions != 2 || first.Status() != "new" || first.Track != "attack" || first.Difficulty != 2 {
+		t.Fatalf("the card: %+v", first)
+	}
+
+	if v, _ := svc.Answer(ctx, alice, slug, qs[0].ID, "/old-shop/"); v.Kind != learn.Correct {
+		t.Fatal(v)
+	}
+	c, _ = svc.Catalog(ctx, alice, learn.Filter{})
+	if got := find(c, slug); got.Status() != "started" || got.Solved != 1 || got.Earned != 40 {
+		t.Fatalf("alice after one answer: %+v", got)
+	}
+	// The same person sees it in the status filter, another one does not.
+	started, _ := svc.Catalog(ctx, alice, learn.Filter{Statuses: []string{"started"}})
+	other, _ := svc.Catalog(ctx, bob, learn.Filter{Statuses: []string{"started"}})
+	if len(started.Items) != 1 || len(other.Items) != 0 {
+		t.Fatalf("started: alice %d, bob %d", len(started.Items), len(other.Items))
+	}
+	if v, _ := svc.Answer(ctx, alice, slug, qs[1].ID, "BT{demo}"); v.Kind != learn.Correct {
+		t.Fatal(v)
+	}
+	if c, _ = svc.Catalog(ctx, alice, learn.Filter{}); find(c, slug).Status() != "done" {
+		t.Fatalf("done: %+v", find(c, slug))
+	}
+
+	// Archiving a solved question keeps the points and does not undo "done".
+	if _, err := f.owner.Exec(ctx, "UPDATE questions SET archived_at = now() WHERE id = $1", qs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = svc.Catalog(ctx, alice, learn.Filter{})
+	if got := find(c, slug); got.Questions != 1 || got.Points != 60 || got.Solved != 1 || got.Earned != 100 || got.Status() != "done" {
+		t.Fatalf("after archiving: %+v", got)
+	}
+
+	// Hidden content is not listed.
+	for _, q := range []string{"UPDATE tasks SET status = 'draft' WHERE slug = 'demo-open-directory'", "UPDATE topics SET status = 'draft'"} {
+		if _, err := f.owner.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		c, _ = svc.Catalog(ctx, 0, learn.Filter{})
+		if c.Total == 2 {
+			t.Errorf("%s: the catalog must shrink", q)
+		}
+	}
+	if c.Total != 0 {
+		t.Errorf("a draft topic hides all of its tasks: %d", c.Total)
+	}
+}

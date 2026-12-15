@@ -24,6 +24,14 @@ templ layout(p Page, title string) {
 					@mark()
 					<span>Black<em>Trail</em></span>
 				</a>
+				<nav aria-label={ p.T("nav.main") }>
+					<a
+						href="/tasks"
+						if onPage(p.Path, "/tasks") {
+							aria-current="page"
+						}
+					>{ p.T("nav.tasks") }</a>
+				</nav>
 				<span class="grow"></span>
 				<form method="post" action="/preferences" class="row">
 					<input type="hidden" name="next" value={ p.Path }/>
@@ -65,7 +73,7 @@ templ Home(p Page) {
 			<p class="eyebrow">{ p.T("home.eyebrow") }</p>
 			<h1>{ p.T("home.heading") }</h1>
 			<p class="lead">{ p.T("home.lead") }</p>
-			<p class="alert">{ p.T("home.soon") }</p>
+			<p><a class="btn btn-primary" href="/tasks">{ p.T("home.tasks") }</a></p>
 		</section>
 		<section class="section grid-2">
 			<div class="card card-accent stack-sm">

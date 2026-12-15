@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -214,5 +217,28 @@ func TestBothLanguagesHaveTheSameTexts(t *testing.T) {
 	}
 	if len(views.Texts["en"]) != len(views.Texts["uk"]) {
 		t.Error("the languages differ in size")
+	}
+}
+
+// Every text key written in a template exists in both languages: a missing key
+// would show up on the page as the key itself.
+func TestTemplatesUseKnownTextKeys(t *testing.T) {
+	files, err := filepath.Glob("views/*.templ")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no templates found: %v", err)
+	}
+	re := regexp.MustCompile(`\.Tf?\("([a-z0-9.]+)"[,)]`)
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(src), -1) {
+			for _, lang := range []string{"uk", "en"} {
+				if views.Texts[lang][m[1]] == "" {
+					t.Errorf("%s: key %q has no %s text", f, m[1], lang)
+				}
+			}
+		}
 	}
 }

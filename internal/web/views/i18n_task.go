@@ -102,3 +102,79 @@ func init() {
 		}
 	}
 }
+
+func fmtInt(n int) string { return fmt.Sprintf("%d", n) }
+func itoa(n int) string   { return fmt.Sprintf("%d", n) }
+
+func init() {
+	for lang, texts := range map[string]map[string]string{
+		"uk": {
+			"nav.tasks":              "Завдання",
+			"nav.main":               "Головна навігація",
+			"catalog.title":          "Завдання",
+			"catalog.shown":          "Показано %d з %d",
+			"catalog.filters":        "Фільтри",
+			"catalog.search":         "Пошук",
+			"catalog.search.ph":      "Назва або тема",
+			"catalog.sort":           "Сортування",
+			"catalog.sort.path":      "За порядком тропи",
+			"catalog.sort.easy":      "Спочатку легкі",
+			"catalog.sort.points":    "Більше балів",
+			"catalog.track":          "Трек",
+			"catalog.diff":           "Складність",
+			"catalog.status":         "Статус",
+			"catalog.status.new":     "Нові",
+			"catalog.status.started": "Розпочаті",
+			"catalog.status.done":    "Пройдені",
+			"catalog.card.new":       "Нове",
+			"catalog.card.started":   "Розпочато",
+			"catalog.card.done":      "Пройдено",
+			"catalog.topic":          "Тема",
+			"catalog.topic.all":      "Усі теми",
+			"catalog.apply":          "Застосувати",
+			"catalog.reset":          "Скинути фільтри",
+			"catalog.none.title":     "Нічого не знайдено",
+			"catalog.none.text":      "Приберіть частину фільтрів або змініть запит.",
+			"catalog.empty.title":    "Завдань ще немає",
+			"catalog.empty.text":     "Автори їх готують. Заходьте пізніше.",
+			"task.fallback.short":    "Немає перекладу, показано іншу мову.",
+			"home.tasks":             "До завдань",
+		},
+		"en": {
+			"nav.tasks":              "Tasks",
+			"nav.main":               "Main navigation",
+			"catalog.title":          "Tasks",
+			"catalog.shown":          "Showing %d of %d",
+			"catalog.filters":        "Filters",
+			"catalog.search":         "Search",
+			"catalog.search.ph":      "Title or topic",
+			"catalog.sort":           "Sort by",
+			"catalog.sort.path":      "Order of the trail",
+			"catalog.sort.easy":      "Easy first",
+			"catalog.sort.points":    "Most points",
+			"catalog.track":          "Track",
+			"catalog.diff":           "Difficulty",
+			"catalog.status":         "Status",
+			"catalog.status.new":     "New",
+			"catalog.status.started": "Started",
+			"catalog.status.done":    "Passed",
+			"catalog.card.new":       "New",
+			"catalog.card.started":   "Started",
+			"catalog.card.done":      "Passed",
+			"catalog.topic":          "Topic",
+			"catalog.topic.all":      "All topics",
+			"catalog.apply":          "Apply",
+			"catalog.reset":          "Clear filters",
+			"catalog.none.title":     "Nothing found",
+			"catalog.none.text":      "Remove some filters or change the search.",
+			"catalog.empty.title":    "No tasks yet",
+			"catalog.empty.text":     "The authors are preparing them. Come back later.",
+			"task.fallback.short":    "No translation, shown in another language.",
+			"home.tasks":             "Go to the tasks",
+		},
+	} {
+		for k, v := range texts {
+			Texts[lang][k] = v
+		}
+	}
+}

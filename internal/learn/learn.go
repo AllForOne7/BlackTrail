@@ -109,6 +109,9 @@ type Store interface {
 	RecordAttempt(ctx context.Context, userID, questionID int64, at time.Time) error
 	// RevealHint stores that the person has seen the hint. Doing it twice is fine.
 	RevealHint(ctx context.Context, userID, hintID int64, at time.Time) error
+	// Catalog lists every published task of a published topic in the order of the
+	// path, with the counts of the person (zeros for userID 0).
+	Catalog(ctx context.Context, userID int64) ([]CatalogTask, error)
 }
 
 // Options are the dependencies of Service.

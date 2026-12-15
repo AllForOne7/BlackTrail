@@ -77,7 +77,6 @@ var Texts = map[string]map[string]string{
 		"home.eyebrow":            "Практична кібербезпека",
 		"home.heading":            "Пройдіть тропу від першого запиту до знайденої вразливості",
 		"home.lead":               "Коротка стаття, завдання, прапор і наступний крок. Два треки: атака і захист.",
-		"home.soon":               "Платформа будується: реєстрація та завдання з’являться в наступних версіях.",
 		"track.attack":            "Атака",
 		"track.attack.text":       "Знайти слабке місце: від HTTP до ін’єкцій.",
 		"track.defence":           "Захист",
@@ -174,7 +173,6 @@ var Texts = map[string]map[string]string{
 		"home.eyebrow":            "Hands-on cyber security",
 		"home.heading":            "Walk the trail from your first request to a found vulnerability",
 		"home.lead":               "A short article, a task, a flag and the next step. Two tracks: attack and defence.",
-		"home.soon":               "The platform is being built: accounts and tasks arrive in the next versions.",
 		"track.attack":            "Attack",
 		"track.attack.text":       "Find the weak spot: from HTTP to injections.",
 		"track.defence":           "Defence",
@@ -290,4 +288,9 @@ func noticeMark(kind string) string {
 		return "✕"
 	}
 	return "!"
+}
+
+// onPage tells whether the address is the page or below it.
+func onPage(path, page string) bool {
+	return path == page || strings.HasPrefix(path, page+"/") || strings.HasPrefix(path, page+"?")
 }

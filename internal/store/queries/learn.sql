@@ -75,3 +75,27 @@ VALUES (@user_id, @question_id, @now);
 INSERT INTO hint_reveals (user_id, hint_id, revealed_at)
 VALUES (@user_id, @hint_id, @now)
 ON CONFLICT DO NOTHING;
+
+-- name: CatalogTasks :many
+-- Every published task of a published topic with the counts of the visitor.
+-- user_id 0 matches nobody, so a guest gets zeros. "solved" counts only the
+-- questions that are still active; "earned" keeps points of archived ones.
+SELECT t.slug, t.position, t.difficulty, t.title_en, t.title_uk, t.summary_en, t.summary_uk,
+       tp.slug AS topic_slug, tp.track, tp.title_en AS topic_title_en, tp.title_uk AS topic_title_uk,
+       COALESCE(q.n, 0)::int AS questions,
+       COALESCE(q.points, 0)::int AS points,
+       COALESCE(s.solved, 0)::int AS solved,
+       COALESCE(s.earned, 0)::int AS earned
+FROM tasks t
+JOIN topics tp ON tp.id = t.topic_id
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n, sum(points) AS points
+    FROM questions WHERE task_id = t.id AND archived_at IS NULL
+) q ON true
+LEFT JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE qq.archived_at IS NULL) AS solved, sum(sv.points) AS earned
+    FROM solves sv JOIN questions qq ON qq.id = sv.question_id
+    WHERE sv.user_id = @user_id AND qq.task_id = t.id
+) s ON true
+WHERE t.status = 'published' AND tp.status = 'published'
+ORDER BY tp.track, tp.position, tp.id, t.position, t.id;

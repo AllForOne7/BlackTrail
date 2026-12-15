@@ -1,0 +1,184 @@
+package views
+
+import "slices"
+
+// TopicOption is a topic of the filter.
+type TopicOption struct{ Slug, Title string }
+
+// CatalogItem is a card of the catalog.
+type CatalogItem struct {
+	Slug, Title, Summary, Topic, Track string
+	Difficulty, Points                 int
+	Status                             string // "new", "started", "done"; empty for a guest
+	Fallback                           bool
+}
+
+// CatalogView is what the catalog shows. Texts are in the language of the page.
+type CatalogView struct {
+	Items            []CatalogItem
+	Topics           []TopicOption
+	Shown, Total     int
+	Guest            bool
+	Query, Topic     string
+	Sort             string
+	Tracks, Diffs    []string
+	Statuses         []string
+	Active           int // filters set, not counting the order
+}
+
+func trackMark(track string) string {
+	if track == "defence" {
+		return "⛨"
+	}
+	return "⚔"
+}
+
+func statusChip(status string) string {
+	switch status {
+	case "done":
+		return "chip chip-ok"
+	case "started":
+		return "chip chip-attack"
+	}
+	return "chip"
+}
+
+func statusMark(status string) string {
+	switch status {
+	case "done":
+		return "✓ "
+	case "started":
+		return "▶ "
+	}
+	return "○ "
+}
+
+func has(list []string, v string) bool { return slices.Contains(list, v) }
+
+// ShortPoints is the points on a card: 40 б. / 40 pts.
+func (p Page) ShortPoints(n int) string {
+	if p.Lang == "en" {
+		return fmtInt(n) + " pts"
+	}
+	return fmtInt(n) + " б."
+}
+
+// Catalog lists the published tasks with search and filters. The filters are a
+// plain GET form, so the page works without a script and the address can be shared.
+templ Catalog(p Page, c CatalogView) {
+	@layout(p, p.T("catalog.title")) {
+		<section class="stack-lg">
+			<div class="page-head">
+				<div>
+					<h1>{ p.T("catalog.title") }</h1>
+					<p class="muted small" role="status">{ p.Tf("catalog.shown", c.Shown, c.Total) }</p>
+				</div>
+			</div>
+			<form method="get" action="/tasks" class="catalog" data-autosubmit>
+				<details class="filters card" open data-count={ fmtInt(c.Active) }>
+					<summary class="btn btn-sm btn-block filters-toggle">
+						{ p.T("catalog.filters") }
+						if c.Active > 0 {
+							<span class="num">({ fmtInt(c.Active) })</span>
+						}
+					</summary>
+					<div class="filters-body stack-sm">
+						<div class="field">
+							<label for="q">{ p.T("catalog.search") }</label>
+							<input class="input" id="q" name="q" type="search" maxlength="100" value={ c.Query } placeholder={ p.T("catalog.search.ph") }/>
+						</div>
+						<div class="field">
+							<label for="sort">{ p.T("catalog.sort") }</label>
+							<select class="input" id="sort" name="sort">
+								@sortOption(p, c, "path")
+								@sortOption(p, c, "easy")
+								@sortOption(p, c, "points")
+							</select>
+						</div>
+						<fieldset>
+							<legend>{ p.T("catalog.track") }</legend>
+							<label class="check"><input type="checkbox" name="track" value="attack" checked?={ has(c.Tracks, "attack") }/>⚔ { p.T("track.attack") }</label>
+							<label class="check"><input type="checkbox" name="track" value="defence" checked?={ has(c.Tracks, "defence") }/>⛨ { p.T("track.defence") }</label>
+						</fieldset>
+						<fieldset>
+							<legend>{ p.T("catalog.diff") }</legend>
+							for _, d := range []string{"1", "2", "3"} {
+								<label class="check">
+									<input type="checkbox" name="diff" value={ d } checked?={ has(c.Diffs, d) }/>
+									<span class={ "diff diff-" + d }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + d) }</span>
+								</label>
+							}
+						</fieldset>
+						if !c.Guest {
+							<fieldset>
+								<legend>{ p.T("catalog.status") }</legend>
+								for _, s := range []string{"new", "started", "done"} {
+									<label class="check"><input type="checkbox" name="status" value={ s } checked?={ has(c.Statuses, s) }/>{ p.T("catalog.status." + s) }</label>
+								}
+							</fieldset>
+						}
+						if len(c.Topics) > 0 {
+							<div class="field">
+								<label for="topic">{ p.T("catalog.topic") }</label>
+								<select class="input" id="topic" name="topic">
+									<option value="" selected?={ c.Topic == "" }>{ p.T("catalog.topic.all") }</option>
+									for _, t := range c.Topics {
+										<option value={ t.Slug } selected?={ c.Topic == t.Slug }>{ t.Title }</option>
+									}
+								</select>
+							</div>
+						}
+						<div class="row">
+							<button type="submit" class="btn btn-primary btn-sm">{ p.T("catalog.apply") }</button>
+							if c.Active > 0 || c.Sort != "path" {
+								<a class="btn btn-sm" href="/tasks">{ p.T("catalog.reset") }</a>
+							}
+						</div>
+					</div>
+				</details>
+				<div>
+					if c.Total == 0 {
+						<div class="empty">
+							<h2>{ p.T("catalog.empty.title") }</h2>
+							<p>{ p.T("catalog.empty.text") }</p>
+						</div>
+					} else if c.Shown == 0 {
+						<div class="empty">
+							<h2>{ p.T("catalog.none.title") }</h2>
+							<p>{ p.T("catalog.none.text") }</p>
+							<a class="btn" href="/tasks">{ p.T("catalog.reset") }</a>
+						</div>
+					} else {
+						<ul class="grid-3">
+							for _, t := range c.Items {
+								<li class={ "card task-card", templ.KV("is-done", t.Status == "done"), templ.KV("track-defence", t.Track == "defence") }>
+									<div class="row between">
+										<span class={ "chip", templ.KV("chip-defence", t.Track == "defence"), templ.KV("chip-attack", t.Track != "defence") }>{ trackMark(t.Track) } { t.Topic }</span>
+										<span class="mono small num">{ p.ShortPoints(t.Points) }</span>
+									</div>
+									<h3><a href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></h3>
+									if t.Summary != "" {
+										<p>{ t.Summary }</p>
+									}
+									<div class="row between">
+										<span class={ "diff diff-" + itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + itoa(t.Difficulty)) }</span>
+										if t.Status != "" {
+											<span class={ statusChip(t.Status) }>{ statusMark(t.Status) }{ p.T("catalog.card." + t.Status) }</span>
+										}
+									</div>
+									if t.Fallback {
+										<p class="help">† { p.T("task.fallback.short") }</p>
+									}
+								</li>
+							}
+						</ul>
+					}
+				</div>
+			</form>
+		</section>
+	}
+}
+
+templ sortOption(p Page, c CatalogView, v string) {
+	<option value={ v } selected?={ c.Sort == v }>{ p.T("catalog.sort." + v) }</option>
+}
