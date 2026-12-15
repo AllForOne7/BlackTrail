@@ -57,6 +57,7 @@ func grant(ctx context.Context, db *sql.DB, role string) error {
 		"GRANT USAGE ON SCHEMA public TO " + r,
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO " + r,
 		"REVOKE UPDATE, DELETE ON audit_log FROM " + r,
+		"GRANT EXECUTE ON FUNCTION erase_user(bigint) TO " + r,
 		"REVOKE INSERT, UPDATE, DELETE ON goose_db_version FROM " + r,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {

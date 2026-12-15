@@ -17,7 +17,11 @@ until docker exec "$name" pg_isready -q -h 127.0.0.1; do
 done
 
 sql() { docker exec -i "$name" psql -U postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
-section() { for f in migrations/*.sql; do awk -v want="$1" '/^-- \+goose (Up|Down)$/ {on = ($3 == want); next} on' "$f"; done; }
+# Up runs the files in order, Down in reverse order, as goose does.
+section() {
+    if [ "$1" = Down ]; then files=$(ls -r migrations/*.sql); else files=$(ls migrations/*.sql); fi
+    for f in $files; do awk -v want="$1" '/^-- \+goose (Up|Down)$/ {on = ($3 == want); next} on' "$f"; done
+}
 
 # up, down and up again: the rollback must leave nothing behind
 section Up | sql

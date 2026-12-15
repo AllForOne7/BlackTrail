@@ -114,4 +114,35 @@ SELECT expect('an unsolved draft goes away with its parts',
 DELETE FROM users WHERE handle = 'writer';
 SELECT expect('content outlives its author', (SELECT count(*) FROM tasks WHERE author_id IS NULL) = 1);
 
+-- Admin tools (migration 00002): who uploaded a file, the name of a picture, erasing an account.
+INSERT INTO users (handle, password_hash, role) VALUES ('leaver', '$argon2id$x', 'author'), ('stayer', '$argon2id$x', 'student');
+INSERT INTO articles (slug, author_id, title_en) SELECT 'erase-art', id, 'Erase' FROM users WHERE handle = 'leaver';
+INSERT INTO article_images (article_id, name, content_type, size, storage_key, uploaded_by)
+    SELECT a.id, 'схема.png', 'image/png', 10, repeat('e', 32), u.id FROM articles a, users u WHERE a.slug = 'erase-art' AND u.handle = 'leaver';
+SELECT expect('a picture keeps its name and uploader',
+    (SELECT name = 'схема.png' AND uploaded_by IS NOT NULL FROM article_images WHERE storage_key = repeat('e', 32)));
+INSERT INTO article_images (article_id, content_type, size, storage_key)
+    SELECT id, 'image/png', 1, repeat('d', 32) FROM articles WHERE slug = 'erase-art';
+SELECT expect('a picture without a name gets an empty one', (SELECT name = '' AND uploaded_by IS NULL FROM article_images WHERE storage_key = repeat('d', 32)));
+DO $$ BEGIN
+    BEGIN
+        INSERT INTO article_images (article_id, name, content_type, size, storage_key)
+            SELECT id, 'a/b.png', 'image/png', 1, repeat('f', 32) FROM articles WHERE slug = 'erase-art';
+        RAISE EXCEPTION 'a name with a slash was accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+END $$;
+INSERT INTO audit_log (actor_id, actor_handle, action, target_type) SELECT id, 'leaver', 'task.create', 'task' FROM users WHERE handle = 'leaver';
+INSERT INTO audit_log (actor_id, actor_handle, action, target_type) SELECT id, 'stayer', 'task.create', 'task' FROM users WHERE handle = 'stayer';
+INSERT INTO sessions (token_hash, user_id, expires_at) SELECT decode(repeat('ab', 32), 'hex'), id, now() + interval '1 day' FROM users WHERE handle = 'leaver';
+SELECT expect('erase_user removes the account', erase_user((SELECT id FROM users WHERE handle = 'leaver')));
+SELECT expect('the account is gone with its sessions', NOT EXISTS (SELECT 1 FROM users WHERE handle = 'leaver') AND NOT EXISTS (SELECT 1 FROM sessions WHERE token_hash = decode(repeat('ab', 32), 'hex')));
+SELECT expect('the journal keeps the entries without the nick',
+    (SELECT count(*) FROM audit_log WHERE actor_id IS NULL AND actor_handle LIKE 'deleted-%') = 1
+    AND NOT EXISTS (SELECT 1 FROM audit_log WHERE actor_handle = 'leaver'));
+SELECT expect('other entries are not touched', EXISTS (SELECT 1 FROM audit_log WHERE actor_handle = 'stayer'));
+SELECT expect('content and files stay without an author and an uploader',
+    (SELECT author_id IS NULL FROM articles WHERE slug = 'erase-art') AND (SELECT uploaded_by IS NULL FROM article_images WHERE storage_key = repeat('e', 32)));
+SELECT expect('erasing nobody says so', NOT erase_user(-1));
+
 \echo schema checks passed

@@ -32,6 +32,8 @@ type ArticleImage struct {
 	Size        int64
 	StorageKey  string
 	CreatedAt   time.Time
+	UploadedBy  pgtype.Int8
+	Name        string
 }
 
 type Attempt struct {
@@ -128,6 +130,7 @@ type TaskFile struct {
 	Size       int64
 	StorageKey string
 	CreatedAt  time.Time
+	UploadedBy pgtype.Int8
 }
 
 type Topic struct {
