@@ -1,0 +1,9 @@
+# Behind a reverse proxy on the same host: publishes the application on the
+# loopback address only, so the only way in is through the proxy.
+#
+#   docker compose -f compose.yml -f compose.proxy.yml up -d
+#
+# See docs/deploy.md.
+services:
+  api:
+    ports: !override ["127.0.0.1:8000:8000"]

@@ -36,6 +36,9 @@ services:
       BLACKTRAIL_LOGIN_ADDR_PER_MINUTE: ${BLACKTRAIL_LOGIN_ADDR_PER_MINUTE:-60}
       BLACKTRAIL_REGISTER_PER_HOUR: ${BLACKTRAIL_REGISTER_PER_HOUR:-60}
       BLACKTRAIL_HASH_CONCURRENCY: ${BLACKTRAIL_HASH_CONCURRENCY:-0}
+      # The daily check of the file storage: report (log only), delete, or off. See docs/backup.md.
+      BLACKTRAIL_ORPHAN_CLEANUP: ${BLACKTRAIL_ORPHAN_CLEANUP:-report}
+      BLACKTRAIL_ORPHAN_MIN_AGE_HOURS: ${BLACKTRAIL_ORPHAN_MIN_AGE_HOURS:-24}
       # Password hashing uses 46 MiB per check; the soft limit keeps the heap below the container limit.
       GOMEMLIMIT: 400MiB
     ports: ["8000:8000"]
