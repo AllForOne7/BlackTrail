@@ -24,6 +24,9 @@ type Learning interface {
 	ArticleImage(ctx context.Context, slug string, imageID int64) (learn.Image, error)
 	Track(ctx context.Context, track string, userID int64) (learn.TrackPage, error)
 	Topic(ctx context.Context, slug string, userID int64) (learn.TopicPage, error)
+	Leaderboard(ctx context.Context, viewer int64) (learn.Board, error)
+	ProfileOf(ctx context.Context, handle string) (learn.Profile, error)
+	Me(ctx context.Context, userID int64) (learn.Profile, error)
 }
 
 // task shows the task. A guest reads the condition; the rest needs an account.

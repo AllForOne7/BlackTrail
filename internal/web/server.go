@@ -105,6 +105,8 @@ func (s *server) routes() []route {
 		{"GET", "/tasks/{slug}", public, s.task},
 		{"GET", "/tracks/{track}", public, s.track},
 		{"GET", "/topics/{slug}", public, s.topic},
+		{"GET", "/leaderboard", public, s.leaderboard},
+		{"GET", "/u/{handle}", public, s.profile},
 		{"GET", "/articles/{slug}", public, s.article},
 		{"GET", "/articles/{slug}/images/{id}", public, s.articleImage},
 		{"GET", "/tasks/{slug}/files/{id}", student, s.download},

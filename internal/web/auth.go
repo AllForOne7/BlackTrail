@@ -187,11 +187,6 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, r, http.StatusOK, views.Me(s.page(r)))
-}
-
 func isPasswordProblem(err error) bool {
 	return errors.Is(err, auth.ErrPasswordTooShort) || errors.Is(err, auth.ErrPasswordTooLong) ||
 		errors.Is(err, auth.ErrPasswordInvalid) || errors.Is(err, auth.ErrPasswordIsHandle) ||

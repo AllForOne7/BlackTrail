@@ -1,0 +1,277 @@
+package views
+
+import (
+	"hash/fnv"
+	"strconv"
+)
+
+// BoardLine is a row of the leaderboard.
+type BoardLine struct {
+	Rank, Points, Solves int
+	Handle               string
+	Mine                 bool
+}
+
+// BoardView is the leaderboard page.
+type BoardView struct {
+	Rows []BoardLine
+	// Mine is the place of the viewer when it is below the rows shown.
+	Mine *BoardLine
+	Max  int
+}
+
+// TrackBar is the progress of a person in one track.
+type TrackBar struct {
+	Track, NowSlug, NowTitle string
+	Done, Total              int
+}
+
+// RecentLine is a task the person has answered in lately.
+type RecentLine struct {
+	Slug, Title, Track, Date string
+	Points                   int
+}
+
+// FinishedLine is a topic that is passed.
+type FinishedLine struct{ Slug, Title, Track string }
+
+// ProfileView is a profile, the public one and the owner's own.
+type ProfileView struct {
+	Handle, About, Joined string
+	Points, Solves, Rank  int
+	// Own is true on /me: it adds the way to go on and the settings.
+	Own      bool
+	Recent   []RecentLine
+	Finished []FinishedLine
+	Tracks   []TrackBar
+	Fallback bool
+}
+
+// avatarClass picks one of the six colours from the nick, so a person keeps the
+// same colour everywhere.
+func avatarClass(handle string, large bool) string {
+	h := fnv.New32a()
+	h.Write([]byte(handle))
+	c := "avatar av-" + strconv.Itoa(int(h.Sum32()%6)+1)
+	if large {
+		c += " avatar-lg"
+	}
+	return c
+}
+
+// initials are the first two letters of the nick.
+func initials(handle string) string {
+	if len(handle) > 2 {
+		return handle[:2]
+	}
+	return handle
+}
+
+func hasProgress(tracks []TrackBar) bool {
+	for _, t := range tracks {
+		if t.Total > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+templ avatar(handle string, large bool) {
+	<span class={ avatarClass(handle, large) } aria-hidden="true">{ initials(handle) }</span>
+}
+
+templ boardRow(p Page, r BoardLine) {
+	<tr
+		if r.Mine {
+			class="me"
+			aria-current="true"
+		}
+	>
+		<td class="lead-cell" data-l={ p.T("board.rank") }>
+			if r.Rank <= 3 {
+				<span class={ "medal medal-" + strconv.Itoa(r.Rank) }>{ strconv.Itoa(r.Rank) }</span>
+			} else {
+				<span class="rank">{ strconv.Itoa(r.Rank) }</span>
+			}
+		</td>
+		<td data-l={ p.T("board.student") }>
+			<span class="row">
+				@avatar(r.Handle, false)
+				<a href={ templ.SafeURL("/u/" + r.Handle) }>{ r.Handle }</a>
+				if r.Mine {
+					<span class="chip">{ p.T("board.you") }</span>
+				}
+			</span>
+		</td>
+		<td class="r" data-l={ p.T("board.points") }><strong>{ strconv.Itoa(r.Points) }</strong></td>
+		<td class="r" data-l={ p.T("board.solved") }>{ strconv.Itoa(r.Solves) }</td>
+	</tr>
+}
+
+// Leaderboard is the table of students.
+templ Leaderboard(p Page, v BoardView) {
+	@layout(p, p.T("board.title")) {
+		<section class="stack-lg">
+			<div class="page-head">
+				<div>
+					<p class="eyebrow">{ p.T("board.eyebrow") }</p>
+					<h1>{ p.T("board.title") }</h1>
+				</div>
+			</div>
+			if len(v.Rows) == 0 {
+				<div class="empty">
+					<h2>{ p.T("board.empty.title") }</h2>
+					<p>{ p.T("board.empty.text") }</p>
+					<a class="btn btn-primary" href="/tasks">{ p.T("board.empty.go") }</a>
+				</div>
+			} else {
+				<section class="card card-flush">
+					<table class="table cards">
+						<caption class="sr">{ p.T("board.title") }</caption>
+						<thead>
+							<tr>
+								<th scope="col">{ p.T("board.rank") }</th>
+								<th scope="col">{ p.T("board.student") }</th>
+								<th scope="col" class="r">{ p.T("board.points") }</th>
+								<th scope="col" class="r">{ p.T("board.solved") }</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, r := range v.Rows {
+								@boardRow(p, r)
+							}
+							if v.Mine != nil {
+								<tr aria-hidden="true">
+									<td colspan="4" class="muted">…</td>
+								</tr>
+								@boardRow(p, *v.Mine)
+							}
+						</tbody>
+					</table>
+				</section>
+				<p class="small muted">{ p.Tf("board.note", v.Max) }</p>
+			}
+		</section>
+	}
+}
+
+templ trackBars(p Page, v ProfileView) {
+	<section class="card stack" aria-labelledby="prog-h">
+		<h2 id="prog-h">{ p.T("profile.progress") }</h2>
+		for _, t := range v.Tracks {
+			if t.Total > 0 {
+				<div class={ "stack-sm", templ.KV("track-defence", t.Track == "defence") }>
+					<p class="row between">
+						<strong>{ trackMark(t.Track) } { p.T("track." + t.Track) }</strong>
+						<span class="small muted">{ p.Tf("track.progress", t.Done, t.Total) }</span>
+					</p>
+					<progress value={ strconv.Itoa(t.Done) } max={ strconv.Itoa(t.Total) }>{ p.Tf("track.progress", t.Done, t.Total) }</progress>
+					if v.Own && t.NowSlug != "" {
+						<p class="small">
+							<a href={ templ.SafeURL("/topics/" + t.NowSlug) }>{ p.T("profile.continue") }: { t.NowTitle }</a>
+						</p>
+					}
+				</div>
+			}
+		}
+	</section>
+}
+
+templ profileBody(p Page, v ProfileView) {
+	<section class="card row profile-head">
+		@avatar(v.Handle, true)
+		<div class="stack-sm">
+			<h1>{ v.Handle }</h1>
+			if v.About != "" {
+				<p class="about">{ v.About }</p>
+			}
+			<p class="small muted">{ p.Tf("profile.joined", v.Joined) }</p>
+		</div>
+	</section>
+	<div class="kpis">
+		<div class="kpi">
+			<span>{ p.T("board.points") }</span>
+			<strong>{ strconv.Itoa(v.Points) }</strong>
+		</div>
+		<div class="kpi">
+			<span>{ p.T("board.solved") }</span>
+			<strong>{ strconv.Itoa(v.Solves) }</strong>
+		</div>
+		if v.Rank > 0 {
+			<div class="kpi">
+				<span>{ p.T("profile.rank") }</span>
+				<strong>{ "#" + strconv.Itoa(v.Rank) }</strong>
+			</div>
+		}
+	</div>
+	if v.Own && v.Rank == 0 && p.User != nil && p.User.Role == "student" {
+		<p class="small muted">{ p.T("profile.unranked") }</p>
+	}
+	if hasProgress(v.Tracks) {
+		@trackBars(p, v)
+	}
+	if len(v.Finished) > 0 {
+		<section class="card stack" aria-labelledby="fin-h">
+			<h2 id="fin-h">{ p.T("profile.finished") }</h2>
+			<ul class="chips">
+				for _, t := range v.Finished {
+					<li><a class={ "chip chip-" + t.Track } href={ templ.SafeURL("/topics/" + t.Slug) }>{ t.Title }</a></li>
+				}
+			</ul>
+		</section>
+	}
+	<section class="card stack" aria-labelledby="rec-h">
+		<h2 id="rec-h">{ p.T("profile.recent") }</h2>
+		if len(v.Recent) == 0 {
+			<p class="muted">{ p.T("profile.recent.none") }</p>
+			if v.Own {
+				<p><a class="btn btn-primary" href="/tasks">{ p.T("profile.start") }</a></p>
+			}
+		} else {
+			<ul class="items">
+				for _, r := range v.Recent {
+					<li>
+						<span class="grow">
+							<a class="title" href={ templ.SafeURL("/tasks/" + r.Slug) }>{ r.Title }</a>
+							<span class="small muted"> · { r.Date }</span>
+						</span>
+						<span class="chip chip-ok">{ p.Tf("profile.points", r.Points) }</span>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+	if v.Fallback {
+		<p class="help">† { p.T("task.fallback") }</p>
+	}
+}
+
+// Profile is the public page of a person.
+templ Profile(p Page, v ProfileView) {
+	@layout(p, v.Handle) {
+		<section class="stack-lg">
+			@profileBody(p, v)
+		</section>
+	}
+}
+
+// Me is the cabinet of the signed-in person: the same profile with the ways to go on.
+templ Me(p Page, v ProfileView) {
+	@layout(p, p.T("me.title")) {
+		<section class="stack-lg">
+			<div class="page-head">
+				<div>
+					<p class="eyebrow">{ p.T("me.title") }</p>
+				</div>
+				<div class="row">
+					<a class="btn btn-sm" href={ templ.SafeURL("/u/" + v.Handle) }>{ p.T("me.public") }</a>
+					<a class="btn btn-sm" href="/me/settings">{ p.T("nav.settings") }</a>
+				</div>
+			</div>
+			@profileBody(p, v)
+			if p.User != nil && p.User.Role != "student" {
+				<p><a href="/admin">{ p.T("ed.admin") }</a></p>
+			}
+		</section>
+	}
+}

@@ -31,6 +31,12 @@ templ layout(p Page, title string) {
 							aria-current="page"
 						}
 					>{ p.T("nav.tasks") }</a>
+					<a
+						href="/leaderboard"
+						if onPage(p.Path, "/leaderboard") {
+							aria-current="page"
+						}
+					>{ p.T("nav.board") }</a>
 				</nav>
 				<span class="grow"></span>
 				<form method="post" action="/preferences" class="row">

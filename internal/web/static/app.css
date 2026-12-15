@@ -148,6 +148,11 @@ progress::-moz-progress-bar { background:var(--accent) }
 .avatar { width:36px; height:36px; flex:none; display:inline-grid; place-items:center; font:600 var(--t-xs) var(--mono); text-transform:uppercase; color:#0d0f14; border-radius:10px }
 .av-1 { background:#ffb088 } .av-2 { background:#8fd8f0 } .av-3 { background:#a8e6bf } .av-4 { background:#d3c2ff } .av-5 { background:#f2d68a } .av-6 { background:#ffb3c1 }
 .avatar-lg { width:88px; height:88px; font-size:var(--t-2xl); border-radius:22px }
+.profile-head { gap:var(--sp-5); align-items:center }
+.profile-head h1 { overflow-wrap:anywhere }
+.about { max-width:60ch; overflow-wrap:anywhere; white-space:pre-line }
+.chips { list-style:none; display:flex; flex-wrap:wrap; gap:var(--sp-2) }
+.chips a.chip { text-decoration:none } .chips a.chip:hover { border-color:var(--accent); color:var(--text) }
 
 /* ---------- KPI ---------- */
 .kpis { display:grid; gap:var(--sp-3); grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)) }

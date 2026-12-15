@@ -248,3 +248,69 @@ func (s *Store) TopicArticles(ctx context.Context) ([]learn.TopicArticle, error)
 	}
 	return out, nil
 }
+
+func (s *Store) Leaderboard(ctx context.Context, limit int) ([]learn.BoardRow, error) {
+	rows, err := s.q.Leaderboard(ctx, int32(limit))
+	if err != nil {
+		return nil, fmt.Errorf("reading the leaderboard: %w", err)
+	}
+	out := make([]learn.BoardRow, len(rows))
+	for i, r := range rows {
+		out[i] = learn.BoardRow{ID: r.ID, Handle: r.Handle, Points: int(r.Points), Solves: int(r.Solves), LastAt: r.LastAt}
+	}
+	return out, nil
+}
+
+func (s *Store) Totals(ctx context.Context, userID int64) (points, solves int, err error) {
+	r, err := s.q.UserTotals(ctx, userID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("counting points: %w", err)
+	}
+	return int(r.Points), int(r.Solves), nil
+}
+
+func (s *Store) Rank(ctx context.Context, userID int64) (int, error) {
+	n, err := s.q.UserRank(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("finding the place: %w", err)
+	}
+	return int(n), nil
+}
+
+func (s *Store) PublicByHandle(ctx context.Context, handle string) (learn.Account, error) {
+	r, err := s.q.ProfileByHandle(ctx, handle)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.Account{}, learn.ErrNotFound
+	}
+	if err != nil {
+		return learn.Account{}, fmt.Errorf("finding a profile: %w", err)
+	}
+	return learn.Account{ID: r.ID, Handle: r.Handle, About: r.About, Joined: r.CreatedAt}, nil
+}
+
+func (s *Store) PublicByID(ctx context.Context, id int64) (learn.Account, error) {
+	r, err := s.q.PublicProfileByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.Account{}, learn.ErrNotFound
+	}
+	if err != nil {
+		return learn.Account{}, fmt.Errorf("finding a profile: %w", err)
+	}
+	return learn.Account{ID: r.ID, Handle: r.Handle, About: r.About, Joined: r.CreatedAt}, nil
+}
+
+func (s *Store) RecentSolves(ctx context.Context, userID int64, limit int) ([]learn.RecentSolve, error) {
+	rows, err := s.q.RecentSolves(ctx, dbq.RecentSolvesParams{UserID: userID, MaxRows: int32(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("listing recent solves: %w", err)
+	}
+	out := make([]learn.RecentSolve, len(rows))
+	for i, r := range rows {
+		out[i] = learn.RecentSolve{Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk},
+			Track: r.Track, Points: int(r.Points), At: r.SolvedAt}
+	}
+	return out, nil
+}

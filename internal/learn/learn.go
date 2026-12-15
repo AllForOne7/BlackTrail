@@ -126,6 +126,19 @@ type Store interface {
 	Topics(ctx context.Context) ([]Topic, error)
 	// TopicArticles returns the published articles of published topics, in order.
 	TopicArticles(ctx context.Context) ([]TopicArticle, error)
+	// Leaderboard returns the best active students by points, at most limit; Rank is
+	// left for the service to fill in.
+	Leaderboard(ctx context.Context, limit int) ([]BoardRow, error)
+	// Totals returns the points and the number of solved questions of a person.
+	Totals(ctx context.Context, userID int64) (points, solves int, err error)
+	// Rank returns the place among the active students, or 0 when the person is not
+	// ranked (not a student, or nothing solved).
+	Rank(ctx context.Context, userID int64) (int, error)
+	// PublicByHandle and PublicByID return an active account, or ErrNotFound.
+	PublicByHandle(ctx context.Context, handle string) (Account, error)
+	PublicByID(ctx context.Context, id int64) (Account, error)
+	// RecentSolves lists the latest published tasks the person has answered in.
+	RecentSolves(ctx context.Context, userID int64, limit int) ([]RecentSolve, error)
 }
 
 // Options are the dependencies of Service.

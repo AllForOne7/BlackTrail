@@ -45,21 +45,6 @@ templ Login(p Page, f AuthForm) {
 }
 
 // Me is the account page. Progress and solved tasks arrive with the tasks.
-templ Me(p Page) {
-	@layout(p, p.T("me.title")) {
-		<section class="stack">
-			<h1>{ p.T("me.title") }</h1>
-			<p>
-				{ p.T("me.hello") }
-				<strong>{ p.User.Handle }</strong>
-				<span class="muted">({ p.T("role." + p.User.Role) })</span>
-			</p>
-			<p class="alert">{ p.T("me.soon") }</p>
-			<p><a href="/me/settings">{ p.T("nav.settings") }</a></p>
-		</section>
-	}
-}
-
 templ banner(p Page, f AuthForm) {
 	if f.Banner != "" {
 		<p class={ "alert", "alert-" + f.Kind } role="alert">

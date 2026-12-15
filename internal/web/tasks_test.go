@@ -26,6 +26,8 @@ type fakeLearn struct {
 	filter  learn.Filter
 	page    learn.Page
 	verdict learn.Verdict
+	board   learn.Board
+	profile learn.Profile
 	err     error
 	hinted  []int64
 	answers []string
@@ -569,3 +571,21 @@ func TestHomeLinksToTheTracks(t *testing.T) {
 		t.Error("the home page must lead to both tracks")
 	}
 }
+
+func (f *fakeLearn) Leaderboard(_ context.Context, viewer int64) (learn.Board, error) {
+	b := f.board
+	b.MyID = viewer
+	return b, f.err
+}
+
+func (f *fakeLearn) ProfileOf(_ context.Context, handle string) (learn.Profile, error) {
+	if f.err != nil {
+		return learn.Profile{}, f.err
+	}
+	if handle != f.profile.Handle {
+		return learn.Profile{}, learn.ErrNotFound
+	}
+	return f.profile, nil
+}
+
+func (f *fakeLearn) Me(context.Context, int64) (learn.Profile, error) { return f.profile, f.err }
