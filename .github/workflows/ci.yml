@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.x"
+          check-latest: true # always the newest patch: the standard library gets security fixes
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Generated templates are committed
@@ -41,6 +42,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.x"
+          check-latest: true # always the newest patch: the standard library gets security fixes
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   image:
