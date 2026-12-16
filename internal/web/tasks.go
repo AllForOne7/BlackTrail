@@ -57,7 +57,15 @@ func (s *server) showTask(w http.ResponseWriter, r *http.Request, status int, ve
 	}
 	p := s.page(r)
 	p.Path = "/tasks/" + slug // a POST address is not a page: switches and sign-in come back to the task
-	s.render(w, r, status, views.Task(p, taskView(p, pg, verdict)))
+	view := taskView(p, pg, verdict)
+	if verdict != nil && verdict.Kind != learn.Correct && verdict.Kind != learn.Already {
+		for i := range view.Questions {
+			if view.Questions[i].Verdict != nil {
+				view.Questions[i].Verdict.Typed = r.PostFormValue("answer")
+			}
+		}
+	}
+	s.render(w, r, status, views.Task(p, view))
 }
 
 // taskView prepares the texts of the page in its language.
@@ -93,13 +101,6 @@ func taskView(p views.Page, pg learn.Page, v *learn.Verdict) views.TaskView {
 	for _, h := range pg.Opened {
 		out.Hints = append(out.Hints, views.HintView{Number: h.Number, Text: pick(h.Text)})
 	}
-	link := func(l *learn.Link) *views.LinkView {
-		if l == nil {
-			return nil
-		}
-		return &views.LinkView{Slug: l.Slug, Title: pick(l.Title)}
-	}
-	out.Prev, out.Next = link(pg.Prev), link(pg.Next)
 	out.Fallback = fallback
 	return out
 }

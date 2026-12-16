@@ -47,7 +47,15 @@ func (s *server) registerForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, afterSignIn(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Register(s.page(r), views.AuthForm{Next: formNext(r.URL.Query().Get("next"))}))
+	s.render(w, r, http.StatusOK, views.Register(s.page(r), s.signUpForm(views.AuthForm{Next: formNext(r.URL.Query().Get("next"))})))
+}
+
+// signUpForm adds to a form what the sign-up rules are.
+func (s *server) signUpForm(f views.AuthForm) views.AuthForm {
+	if s.Auth != nil {
+		f.Closed, f.NeedCode = s.Auth.Registration()
+	}
+	return f
 }
 
 func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +67,7 @@ func (s *server) loginForm(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("reason") == "expired" {
 		f.Banner, f.Kind = "login.expired", "warn"
 	}
-	s.render(w, r, http.StatusOK, views.Login(s.page(r), f))
+	s.render(w, r, http.StatusOK, views.Login(s.page(r), s.signUpForm(f)))
 }
 
 func (s *server) register(w http.ResponseWriter, r *http.Request) {
@@ -69,10 +77,14 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	handle := strings.TrimSpace(r.PostFormValue("handle"))
 	password := r.PostFormValue("password")
-	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
-		Remember: r.PostFormValue("remember") == "1"}
+	f := s.signUpForm(views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
+		Remember: r.PostFormValue("remember") == "1"})
 	if auth.ValidHandle(handle) {
 		f.Handle = handle
+	}
+	if f.Closed {
+		s.render(w, r, http.StatusForbidden, views.Register(s.page(r), f))
+		return
 	}
 
 	// Every problem is shown at once, each next to its own field.
@@ -82,12 +94,15 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	if err := auth.CheckPassword(handle, password); err != nil {
 		f.Errors["password"] = passwordProblem(err)
 	}
+	if r.PostFormValue("password2") != password {
+		f.Errors["password2"] = "err.password.mismatch"
+	}
 	if len(f.Errors) > 0 {
 		s.render(w, r, http.StatusUnprocessableEntity, views.Register(s.page(r), f))
 		return
 	}
 
-	sess, _, err := s.Auth.Register(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, f.Remember)
+	sess, _, err := s.Auth.Register(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, r.PostFormValue("code"), f.Remember)
 	if err != nil {
 		s.registerFailed(w, r, f, err)
 		return
@@ -98,6 +113,12 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) registerFailed(w http.ResponseWriter, r *http.Request, f views.AuthForm, err error) {
 	switch {
+	case errors.Is(err, auth.ErrRegistrationCode):
+		f.Errors["code"] = "err.code.wrong"
+		s.render(w, r, http.StatusUnprocessableEntity, views.Register(s.page(r), f))
+	case errors.Is(err, auth.ErrRegistrationClosed):
+		f.Closed = true
+		s.render(w, r, http.StatusForbidden, views.Register(s.page(r), f))
 	case errors.Is(err, auth.ErrHandleTaken):
 		f.Errors["handle"] = "err.handle.taken"
 		s.render(w, r, http.StatusConflict, views.Register(s.page(r), f))
@@ -119,8 +140,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	handle := strings.TrimSpace(r.PostFormValue("handle"))
 	password := r.PostFormValue("password")
-	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
-		Remember: r.PostFormValue("remember") == "1"}
+	f := s.signUpForm(views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
+		Remember: r.PostFormValue("remember") == "1"})
 	// Only something that looks like a handle is shown again. People paste
 	// passwords into this field, and the page must not repeat them.
 	if auth.ValidHandle(handle) {
@@ -132,7 +153,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, _, err := s.Auth.Login(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, s.sessionToken(r), f.Remember)
+	sess, _, err := s.Auth.Login(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, s.sessionToken(r), deviceToken(r), f.Remember)
 	switch {
 	case err == nil:
 		s.setSession(w, sess)

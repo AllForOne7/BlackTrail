@@ -10,13 +10,21 @@ templ Register(p Page, f AuthForm) {
 					<p class="muted small">{ p.T("register.lead") }</p>
 				</div>
 				@banner(p, f)
-				<form method="post" action="/register" class="stack" autocomplete="off" novalidate data-once>
-					<input type="hidden" name="next" value={ f.Next }/>
-					@handleField(p, f, true)
-					@passwordField(p, f, "new-password", true)
-					@rememberField(p, f)
-					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("register.busy") }>{ p.T("register.submit") }</button>
-				</form>
+				if f.Closed {
+					<p class="alert alert-warn" role="status"><span class="warn" aria-hidden="true">!</span><span>{ p.T("register.closed") }</span></p>
+				} else {
+					<form method="post" action="/register" class="stack" autocomplete="off" novalidate data-once>
+						<input type="hidden" name="next" value={ f.Next }/>
+						if f.NeedCode {
+							@codeField(p, f)
+						}
+						@handleField(p, f, true)
+						@passwordField(p, f, "new-password", true)
+						@repeatField(p, f)
+						@rememberField(p, f)
+						<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("register.busy") }>{ p.T("register.submit") }</button>
+					</form>
+				}
 				<p class="small">{ p.T("register.have") } <a href={ templ.SafeURL(withNext("/login", f.Next)) }>{ p.T("nav.login") }</a></p>
 			</div>
 		</div>
@@ -40,7 +48,12 @@ templ Login(p Page, f AuthForm) {
 					@rememberField(p, f)
 					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("login.busy") }>{ p.T("login.submit") }</button>
 				</form>
-				<p class="small row between"><a href="/forgot">{ p.T("login.forgot") }</a><a href={ templ.SafeURL(withNext("/register", f.Next)) }>{ p.T("login.create") }</a></p>
+				<p class="small row between">
+					<a href="/forgot">{ p.T("login.forgot") }</a>
+					if !f.Closed {
+						<a href={ templ.SafeURL(withNext("/register", f.Next)) }>{ p.T("login.create") }</a>
+					}
+				</p>
 			</div>
 		</div>
 	}
@@ -117,6 +130,56 @@ templ passwordField(p Page, f AuthForm, autocomplete string, withHelp bool) {
 		}
 		if f.Errors["password"] != "" {
 			<p class="error" id="password-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["password"]) }</p>
+		}
+	</div>
+}
+
+// repeatField catches a typing mistake: there is no email to recover by.
+templ repeatField(p Page, f AuthForm) {
+	<div class="field">
+		<label for="password2">{ p.T("auth.password2") }</label>
+		<input
+			class="input"
+			id="password2"
+			name="password2"
+			type="password"
+			autocomplete="new-password"
+			required
+			if f.Errors["password2"] != "" {
+				aria-invalid="true"
+				aria-describedby="password2-e"
+			}
+		/>
+		if f.Errors["password2"] != "" {
+			<p class="error" id="password2-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["password2"]) }</p>
+		}
+	</div>
+}
+
+// codeField asks for the code of the group.
+templ codeField(p Page, f AuthForm) {
+	<div class="field">
+		<label for="code">{ p.T("auth.code") }</label>
+		<input
+			class="input"
+			id="code"
+			name="code"
+			autocomplete="off"
+			autocapitalize="none"
+			spellcheck="false"
+			required
+			maxlength="64"
+			if f.Errors["code"] != "" {
+				aria-invalid="true"
+				aria-describedby="code-e"
+			} else {
+				aria-describedby="code-h"
+			}
+		/>
+		if f.Errors["code"] == "" {
+			<p class="help" id="code-h">{ p.T("auth.code.help") }</p>
+		} else {
+			<p class="error" id="code-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["code"]) }</p>
 		}
 	</div>
 }

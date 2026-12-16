@@ -241,6 +241,9 @@ templ AdminTaskFormPage(p Page, f TaskForm) {
 			<aside class="stack pub-panel">
 				<section class="card stack-sm">
 					<h2 class="label">{ p.T("ed.sec.publish") }</h2>
+					if f.TopicDraft {
+						@topicDraftAlert(p)
+					}
 					<ul class="items small check-list">
 						for _, c := range f.Checks {
 							<li>
@@ -562,4 +565,12 @@ templ taskPreviewPane(p Page, label, lang, body, steps string) {
 			</article>
 		}
 	</div>
+}
+
+// topicDraftAlert tells the author why students do not see a published page.
+templ topicDraftAlert(p Page) {
+	<p class="alert alert-warn small" role="status">
+		<span class="warn" aria-hidden="true">!</span>
+		<span>{ p.T("ed.topic.draft") } <a href="/admin/topics">{ p.T("ed.topic.draft.link") }</a></span>
+	</p>
 }

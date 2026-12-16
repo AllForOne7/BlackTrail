@@ -34,22 +34,6 @@ FROM hint_reveals r
 JOIN hints h ON h.id = r.hint_id
 WHERE r.user_id = @user_id AND h.task_id = @task_id;
 
--- name: PreviousTask :one
-SELECT slug, title_en, title_uk
-FROM tasks
-WHERE topic_id = @topic_id AND status = 'published'
-  AND (position < @position OR (position = @position AND id < @id))
-ORDER BY position DESC, id DESC
-LIMIT 1;
-
--- name: NextTask :one
-SELECT slug, title_en, title_uk
-FROM tasks
-WHERE topic_id = @topic_id AND status = 'published'
-  AND (position > @position OR (position = @position AND id > @id))
-ORDER BY position, id
-LIMIT 1;
-
 -- name: QuestionForCheck :one
 SELECT q.id, q.task_id, q.answer_mac, t.slug AS task_slug
 FROM questions q
@@ -151,8 +135,7 @@ ORDER BY track, position, id;
 -- Published articles of published topics, in the order of their topic; the
 -- number of words gives the reading time without sending the texts.
 SELECT a.slug, tp.slug AS topic_slug, a.title_en, a.title_uk,
-       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_en), ''), '\s+'), 1), 0)::int AS words_en,
-       COALESCE(array_length(regexp_split_to_array(NULLIF(btrim(a.body_uk), ''), '\s+'), 1), 0)::int AS words_uk
+       a.words_en, a.words_uk
 FROM articles a
 JOIN topics tp ON tp.id = a.topic_id
 WHERE a.status = 'published' AND tp.status = 'published'

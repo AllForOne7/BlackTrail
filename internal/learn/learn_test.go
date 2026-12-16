@@ -57,7 +57,6 @@ func (f *fakeStore) RevealedHints(context.Context, int64, int64) ([]int64, error
 	}
 	return out, nil
 }
-func (f *fakeStore) Neighbours(context.Context, Task) (*Link, *Link, error) { return nil, nil, nil }
 func (f *fakeStore) QuestionForCheck(_ context.Context, id int64) (Check, error) {
 	mac, ok := f.macs[id]
 	if !ok {

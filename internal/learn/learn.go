@@ -100,7 +100,6 @@ type Store interface {
 	Hints(ctx context.Context, taskID int64) ([]Hint, error)
 	Solves(ctx context.Context, userID, taskID int64) ([]Solved, error)
 	RevealedHints(ctx context.Context, userID, taskID int64) ([]int64, error)
-	Neighbours(ctx context.Context, t Task) (prev, next *Link, err error)
 	// QuestionForCheck returns an active question of a published task.
 	QuestionForCheck(ctx context.Context, questionID int64) (Check, error)
 	// RecordSolve stores the solve with the value the question has now. inserted is
@@ -218,11 +217,10 @@ type Page struct {
 	// NextHint is the hint the visitor may open now, or 0.
 	NextHint int64
 	// Passed is true when every question is solved.
-	Passed     bool
-	SolvedN    int
-	Earned     int // points given for this task
-	Total      int // points of all its questions
-	Prev, Next *Link
+	Passed  bool
+	SolvedN int
+	Earned  int // points given for this task
+	Total   int // points of all its questions
 	// Guest is true when nobody is signed in. A guest gets the condition only.
 	Guest bool
 	// Files are shown to a signed-in person only.
@@ -296,9 +294,6 @@ func (s *Service) Page(ctx context.Context, slug string, userID int64) (Page, er
 				pg.NextHint = h.ID // the first one not opened yet; the rest stay shut
 			}
 		}
-	}
-	if pg.Prev, pg.Next, err = s.store.Neighbours(ctx, task); err != nil {
-		return Page{}, err
 	}
 	if userID != 0 {
 		if pg.Files, err = s.store.TaskFiles(ctx, task.ID); err != nil {

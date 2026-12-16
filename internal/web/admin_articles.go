@@ -136,6 +136,11 @@ func (s *server) articleForm(ctx context.Context, p views.Page, a editor.Actor, 
 	for _, c := range editor.ArticleChecklist(art) {
 		f.Checks = append(f.Checks, views.CheckLine{Text: p.T(c.Key), OK: c.OK, Warn: c.Warn})
 	}
+	if art.TopicID != 0 {
+		hidden := topicHidden(topics, art.TopicID)
+		f.Checks = append(f.Checks, views.CheckLine{Text: p.T("ed.check.topicpub"), OK: !hidden, Warn: true})
+		f.TopicDraft = hidden && status == editor.Published
+	}
 	if preview {
 		base := ""
 		if art.ID != 0 {

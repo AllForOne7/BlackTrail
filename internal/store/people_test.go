@@ -33,7 +33,7 @@ func newPeopleFixture(t *testing.T) *peopleFixture {
 
 // login signs in from a fixed address; it returns the account on success.
 func (f *peopleFixture) login(handle, password string) (auth.User, error) {
-	_, u, err := f.svc2.Login(ctx, netip.MustParseAddr("192.0.2.7"), handle, password, "", true)
+	_, u, err := f.svc2.Login(ctx, netip.MustParseAddr("192.0.2.7"), handle, password, "", "", true)
 	return u, err
 }
 

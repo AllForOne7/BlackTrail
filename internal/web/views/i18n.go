@@ -45,6 +45,9 @@ type AuthForm struct {
 	Banner   string            // text key of the message above the form
 	Kind     string            // "err", "warn" or "ok"
 	Seconds  int               // for the rate limit message
+	// Sign-up: closed altogether, or open to those who know the group code.
+	Closed   bool
+	NeedCode bool
 }
 
 // T returns the text for key in the language of the page. A missing key shows
@@ -149,6 +152,13 @@ var Texts = map[string]map[string]string{
 		"auth.password":           "Пароль",
 		"auth.password.help":      "Щонайменше 8 символів.",
 		"auth.remember":           "Запам’ятати мене",
+		"auth.password2":          "Пароль ще раз",
+		"auth.code":               "Код групи",
+		"auth.code.help":          "Код повідомляє викладач.",
+		"err.code.wrong":          "Код групи не підходить",
+		"err.password.mismatch":   "Паролі не збігаються",
+		"password.new2":           "Новий пароль ще раз",
+		"register.closed":         "Реєстрацію закрито: обліковий запис видає викладач.",
 		"auth.remember.help":      "Лише для учнів: автори й адміністратори входять заново після закриття браузера.",
 		"auth.required":           "Введіть логін і пароль",
 		"err.handle.invalid":      "Логін: 3–32 символи — латиниця, цифри, _ . -",
@@ -245,6 +255,13 @@ var Texts = map[string]map[string]string{
 		"auth.password":           "Password",
 		"auth.password.help":      "At least 8 characters.",
 		"auth.remember":           "Remember me",
+		"auth.password2":          "Password again",
+		"auth.code":               "Group code",
+		"auth.code.help":          "Your teacher gives it to you.",
+		"err.code.wrong":          "This group code does not match",
+		"err.password.mismatch":   "The passwords differ",
+		"password.new2":           "New password again",
+		"register.closed":         "Sign-up is closed: your teacher makes the account.",
 		"auth.remember.help":      "For students only: authors and administrators sign in again after closing the browser.",
 		"auth.required":           "Enter a login and a password",
 		"err.handle.invalid":      "Login: 3–32 characters — Latin letters, digits, _ . -",

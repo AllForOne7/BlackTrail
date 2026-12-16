@@ -153,6 +153,24 @@ templ PasswordPage(p Page, f PasswordForm) {
 							<p class="error" id="new-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["new"]) }</p>
 						}
 					</div>
+					<div class="field">
+						<label for="new2">{ p.T("password.new2") }</label>
+						<input
+							class="input"
+							id="new2"
+							name="new2"
+							type="password"
+							autocomplete="new-password"
+							required
+							if f.Errors["new2"] != "" {
+								aria-invalid="true"
+								aria-describedby="new2-e"
+							}
+						/>
+						if f.Errors["new2"] != "" {
+							<p class="error" id="new2-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["new2"]) }</p>
+						}
+					</div>
 					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("password.busy") }>{ p.T("password.submit") }</button>
 				</form>
 				if !f.Forced {

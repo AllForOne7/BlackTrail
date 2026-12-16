@@ -138,7 +138,7 @@ func tokenHash(t *testing.T, token string) []byte {
 
 func TestLifecycle(t *testing.T) {
 	f := newFixture(t)
-	s, u, err := f.svc.Register(ctx, addr, "Olena", pw, true)
+	s, u, err := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestLifecycle(t *testing.T) {
 	}
 
 	// A second device, then logout of the first.
-	second, _, err := f.svc.Login(ctx, addr, "olena", pw, "", true)
+	second, _, err := f.svc.Login(ctx, addr, "olena", pw, "", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestLifecycle(t *testing.T) {
 	}
 
 	// Changing the password ends the other sessions and keeps this one.
-	third, _, _ := f.svc.Login(ctx, addr, "olena", pw, "", true)
+	third, _, _ := f.svc.Login(ctx, addr, "olena", pw, "", "", true)
 	if err := f.svc.ChangePassword(ctx, u.ID, third.Token, pw, "a brand new password"); err != nil {
 		t.Fatal(err)
 	}
@@ -200,10 +200,10 @@ func TestLifecycle(t *testing.T) {
 	if _, err := f.svc.Authenticate(ctx, third.Token); err != nil {
 		t.Fatalf("the session that changed the password must stay: %v", err)
 	}
-	if _, _, err := f.svc.Login(ctx, addr, "olena", pw, "", true); err == nil {
+	if _, _, err := f.svc.Login(ctx, addr, "olena", pw, "", "", true); err == nil {
 		t.Fatal("the old password must stop working")
 	}
-	if _, _, err := f.svc.Login(ctx, addr, "olena", "a brand new password", "", true); err != nil {
+	if _, _, err := f.svc.Login(ctx, addr, "olena", "a brand new password", "", "", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -225,7 +225,7 @@ func TestRegisterSameHandleConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			h := []string{"Olena", "olena", "OLENA", "oLeNa"}[i%4]
-			_, _, err := f.svc.Register(ctx, addr, h, pw, true)
+			_, _, err := f.svc.Register(ctx, addr, h, pw, "", true)
 			switch {
 			case err == nil:
 				ok.Add(1)
@@ -250,7 +250,7 @@ func TestRegisterSameHandleConcurrently(t *testing.T) {
 
 func TestSessionLookup(t *testing.T) {
 	f := newFixture(t)
-	_, u, err := f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, u, err := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestSessionLookup(t *testing.T) {
 
 func TestTouchSession(t *testing.T) {
 	f := newFixture(t)
-	s, _, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	s, _, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	h := tokenHash(t, s.Token)
 	var created time.Time
 	if err := f.owner.QueryRow(ctx, "SELECT last_seen_at FROM sessions").Scan(&created); err != nil {
@@ -330,10 +330,10 @@ func TestTouchSession(t *testing.T) {
 
 func TestSessionsPerUserAreCapped(t *testing.T) {
 	f := newFixture(t)
-	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	var tokens []string
 	for range auth.MaxSessions + 4 {
-		s, _, err := f.svc.Login(ctx, addr, "Olena", pw, "", true)
+		s, _, err := f.svc.Login(ctx, addr, "Olena", pw, "", "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -357,7 +357,7 @@ func TestLoginRacesPasswordChange(t *testing.T) {
 	f := newFixture(t)
 	for round := range 15 {
 		handle := fmt.Sprintf("user%d", round)
-		first, u, err := f.svc.Register(ctx, addr, handle, pw, true)
+		first, u, err := f.svc.Register(ctx, addr, handle, pw, "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -372,7 +372,7 @@ func TestLoginRacesPasswordChange(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			loginSession, _, loginErr = f.svc.Login(ctx, addr, handle, pw, "", true)
+			loginSession, _, loginErr = f.svc.Login(ctx, addr, handle, pw, "", "", true)
 		}()
 		wg.Wait()
 		if changeErr != nil {
@@ -399,7 +399,7 @@ func TestLoginRacesSwitchOff(t *testing.T) {
 	f := newFixture(t)
 	for round := range 15 {
 		handle := fmt.Sprintf("user%d", round)
-		_, u, err := f.svc.Register(ctx, addr, handle, pw, true)
+		_, u, err := f.svc.Register(ctx, addr, handle, pw, "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -427,7 +427,7 @@ func TestLoginRacesSwitchOff(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			f.svc.Login(ctx, addr, handle, pw, "", true)
+			f.svc.Login(ctx, addr, handle, pw, "", "", true)
 		}()
 		wg.Wait()
 		if n := f.count(t, "SELECT count(*) FROM sessions WHERE user_id = $1", u.ID); n != 0 {
@@ -438,7 +438,7 @@ func TestLoginRacesSwitchOff(t *testing.T) {
 
 func TestStartSessionForDeletedUser(t *testing.T) {
 	f := newFixture(t)
-	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	acc, err := f.store.AccountByID(ctx, u.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -458,7 +458,7 @@ func TestStartSessionForDeletedUser(t *testing.T) {
 
 func TestRotateHashIsCompareAndSwap(t *testing.T) {
 	f := newFixture(t)
-	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	acc, _ := f.store.AccountByID(ctx, u.ID)
 	if err := f.store.RotateHash(ctx, u.ID, "$argon2id$stale", "$argon2id$other", time.Now()); err != nil {
 		t.Fatal(err)
@@ -478,7 +478,7 @@ func TestRotateHashIsCompareAndSwap(t *testing.T) {
 
 func TestMustChangeIsClearedByANewPassword(t *testing.T) {
 	f := newFixture(t)
-	s, u, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	s, u, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	if _, err := f.owner.Exec(ctx, "UPDATE users SET must_change_password = true"); err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +495,7 @@ func TestMustChangeIsClearedByANewPassword(t *testing.T) {
 
 func TestDeleteStaleSessions(t *testing.T) {
 	f := newFixture(t)
-	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, u, _ := f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	now := time.Now()
 	add := func(label string, seen, expires time.Time) {
 		h := sha256.Sum256([]byte(label))
@@ -522,7 +522,7 @@ func TestDeleteStaleSessions(t *testing.T) {
 // The application role holds exactly the rights the code needs.
 func TestApplicationRole(t *testing.T) {
 	f := newFixture(t)
-	_, _, _ = f.svc.Register(ctx, addr, "Olena", pw, true)
+	_, _, _ = f.svc.Register(ctx, addr, "Olena", pw, "", true)
 	for _, q := range []string{
 		"UPDATE audit_log SET action = 'x'", "DELETE FROM audit_log", "DROP TABLE sessions",
 		"TRUNCATE sessions", "DELETE FROM goose_db_version", "CREATE TABLE evil (id int)",
@@ -543,7 +543,7 @@ func TestApplicationRole(t *testing.T) {
 
 func TestProfileRoundTrip(t *testing.T) {
 	f := newFixture(t)
-	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw, true); err != nil {
+	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw, "", true); err != nil {
 		t.Fatal(err)
 	}
 	acc, _ := f.store.AccountByHandle(ctx, "Olena")
@@ -596,7 +596,7 @@ func TestCreateStaffAndReset(t *testing.T) {
 		t.Fatal("a failed creation must leave no audit entry")
 	}
 
-	sess, _, err := f.svc.Login(ctx, addr, "boss", temp, "", true)
+	sess, _, err := f.svc.Login(ctx, addr, "boss", temp, "", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -619,10 +619,10 @@ func TestCreateStaffAndReset(t *testing.T) {
 	if _, err := f.svc.Authenticate(ctx, sess.Token); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatal("the session must be gone after a reset")
 	}
-	if _, _, err := f.svc.Login(ctx, addr, "boss", "my own long passphrase", "", true); !errors.Is(err, auth.ErrInvalidCredentials) {
+	if _, _, err := f.svc.Login(ctx, addr, "boss", "my own long passphrase", "", "", true); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Fatalf("the old password must stop working: %v", err)
 	}
-	if _, _, err := f.svc.Login(ctx, addr, "boss", next, "", true); err != nil {
+	if _, _, err := f.svc.Login(ctx, addr, "boss", next, "", "", true); err != nil {
 		t.Fatalf("the new temporary password must work: %v", err)
 	}
 	if n := f.count(t, "SELECT count(*) FROM audit_log WHERE action = 'user.password_reset' AND actor_handle = 'cli'"); n != 1 {
@@ -640,7 +640,7 @@ func TestCreateStaffAndReset(t *testing.T) {
 // Two resets at once must not leave an account with a password nobody was told.
 func TestResetKeepsAnAccountUsable(t *testing.T) {
 	f := newFixture(t)
-	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw, true); err != nil {
+	if _, _, err := f.svc.Register(ctx, addr, "Olena", pw, "", true); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -658,7 +658,7 @@ func TestResetKeepsAnAccountUsable(t *testing.T) {
 	close(results)
 	ok := 0
 	for p := range results {
-		if _, _, err := f.svc.Login(ctx, addr, "olena", p, "", true); err == nil {
+		if _, _, err := f.svc.Login(ctx, addr, "olena", p, "", "", true); err == nil {
 			ok++
 		}
 	}

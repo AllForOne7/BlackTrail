@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"net/url"
 	"os"
@@ -66,6 +67,35 @@ func TestMigrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer app.Close(ctx)
+
+	// The application role can see which migrations are in, and a database
+	// behind the build is told apart.
+	if err := CheckSchema(ctx, app); err != nil {
+		t.Errorf("a migrated database: %v", err)
+	}
+	owner, err := pgx.Connect(ctx, ownerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close(ctx)
+	for _, q := range []string{
+		`DELETE FROM goose_db_version WHERE version_id = (SELECT max(version_id) FROM goose_db_version)`,
+		`ALTER TABLE goose_db_version RENAME TO goose_db_version_away`,
+	} {
+		tx, err := owner.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckSchema(ctx, tx); !errors.Is(err, ErrSchemaBehind) {
+			t.Errorf("after %q: %v, want ErrSchemaBehind", q, err)
+		}
+		if err := tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	allowed := []string{
 		`INSERT INTO users (handle, password_hash, role) VALUES ('boss', '$argon2id$x', 'admin'), ('gone', '$argon2id$x', 'author')`,

@@ -139,6 +139,11 @@ func (s *server) passwordSave(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, views.PasswordPage(s.page(r), f))
 		return
 	}
+	if r.PostFormValue("new2") != next {
+		f.Errors["new2"] = "err.password.mismatch"
+		s.render(w, r, http.StatusUnprocessableEntity, views.PasswordPage(s.page(r), f))
+		return
+	}
 	err := s.Auth.ChangePassword(r.Context(), id.ID, s.sessionToken(r), current, next)
 	var limited *auth.RateLimitError
 	switch {

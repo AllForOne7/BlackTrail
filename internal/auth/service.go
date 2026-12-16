@@ -2,6 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +27,10 @@ var (
 	ErrNoSession = errors.New("no valid session")
 	// ErrConflict means the account changed while the request was running.
 	ErrConflict = errors.New("the account changed, try again")
+	// ErrRegistrationClosed and ErrRegistrationCode say why nobody, or not this
+	// visitor, may make an account.
+	ErrRegistrationClosed = errors.New("registration is closed")
+	ErrRegistrationCode   = errors.New("wrong registration code")
 )
 
 // RateLimitError is returned when a limit is reached.
@@ -46,8 +53,8 @@ type Limits struct {
 
 // DefaultLimits are documented in docs/auth.md.
 var DefaultLimits = Limits{
-	LoginPairPerMinute: 10, LoginAddrPerMinute: 60, LoginAddrFailures: 60,
-	RegisterBurst: 40, RegisterPerHour: 60, RegisterTotalPerHour: 600,
+	LoginPairPerMinute: 10, LoginAddrPerMinute: 120, LoginAddrFailures: 60,
+	RegisterBurst: 100, RegisterPerHour: 120, RegisterTotalPerHour: 600,
 	PasswordChangeFailures: 5,
 }
 
@@ -66,6 +73,14 @@ type Options struct {
 	Limits Limits
 	Log    *slog.Logger
 	Now    func() time.Time // for tests; time.Now by default
+	// DeviceKey signs the tokens of browsers that have signed in before. Empty:
+	// a key of this process, so a restart forgets them.
+	DeviceKey []byte
+	// RegistrationClosed stops the sign-up page; accounts are then made by an
+	// administrator. RegistrationCode, when set, is asked from everybody who
+	// signs up.
+	RegistrationClosed bool
+	RegistrationCode   string
 }
 
 // Session is a session that has just been made.
@@ -74,6 +89,9 @@ type Session struct {
 	ExpiresAt time.Time
 	// Persistent is true when the browser should keep the cookie after it is closed.
 	Persistent bool
+	// Device is for the browser to keep and send with the next sign-in; see
+	// device.go.
+	Device string
 }
 
 // Identity is the signed-in user as the pages see it.
@@ -92,6 +110,10 @@ type Service struct {
 	now    func() time.Time
 
 	loginPair, loginAddr, loginFails *ratelimit.Limiter
+	loginDevice                      *ratelimit.Limiter
+	deviceKey                        []byte
+	regClosed                        bool
+	regCode                          string
 	registerAddr, registerAll        *ratelimit.Limiter
 	passwordFails                    *ratelimit.Limiter
 	nameBackoff                      *ratelimit.Backoff
@@ -109,8 +131,19 @@ func NewService(o Options) *Service {
 		log = slog.New(slog.DiscardHandler)
 	}
 	l := o.Limits
+	key := o.DeviceKey
+	if len(key) == 0 {
+		key = make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			panic("no random bytes: " + err.Error())
+		}
+	}
 	return &Service{
-		store: o.Store, hasher: o.Hasher, policy: o.Policy, log: log, now: now,
+		regClosed:   o.RegistrationClosed,
+		regCode:     o.RegistrationCode,
+		deviceKey:   key,
+		loginDevice: ratelimit.New(l.LoginPairPerMinute, l.LoginPairPerMinute, time.Minute, maxTrackedKeys, now),
+		store:       o.Store, hasher: o.Hasher, policy: o.Policy, log: log, now: now,
 		loginPair:     ratelimit.New(l.LoginPairPerMinute, l.LoginPairPerMinute, time.Minute, maxTrackedKeys, now),
 		loginAddr:     ratelimit.New(l.LoginAddrPerMinute, l.LoginAddrPerMinute, time.Minute, maxTrackedKeys, now),
 		loginFails:    ratelimit.New(l.LoginAddrFailures, l.LoginAddrFailures, 10*time.Minute, maxTrackedKeys, now),
@@ -122,13 +155,32 @@ func NewService(o Options) *Service {
 	}
 }
 
+// Registration tells the sign-up page what to show.
+func (s *Service) Registration() (closed, needCode bool) {
+	return s.regClosed, s.regCode != ""
+}
+
+// sameCode compares a typed code with the one of the group: without regard to
+// case or outer spaces, and in constant time.
+func sameCode(typed, want string) bool {
+	a := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(typed))))
+	b := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(want))))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
 // Register makes an account and signs it in. The caller checks the fields first
 // to show every problem at once; the checks are repeated here because this is
 // where the rules live.
-func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, password string, remember bool) (Session, User, error) {
+func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, password, code string, remember bool) (Session, User, error) {
+	if s.regClosed {
+		return Session{}, User{}, ErrRegistrationClosed
+	}
 	ak := addrKey(addr)
 	if ok, retry := s.registerAddr.Allow(ak); !ok {
 		return Session{}, User{}, s.limited("register", ak, retry)
+	}
+	if s.regCode != "" && !sameCode(code, s.regCode) {
+		return Session{}, User{}, ErrRegistrationCode
 	}
 	if ok, retry := s.registerAll.Allow("all"); !ok {
 		s.log.Warn("registration fuse blown: too many registrations in an hour")
@@ -145,6 +197,10 @@ func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, passwor
 	}
 	hash, err := s.hasher.Hash(ctx, password)
 	if err != nil {
+		if errors.Is(err, ErrBusy) {
+			s.registerAddr.Refund(ak)
+			s.registerAll.Refund("all")
+		}
 		return Session{}, User{}, err
 	}
 	token, ns, err := s.newSession("student", remember)
@@ -155,12 +211,14 @@ func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, passwor
 	if err != nil {
 		return Session{}, User{}, err
 	}
-	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered("student", remember)}, u, nil
+	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered("student", remember),
+		Device: s.deviceToken(handle)}, u, nil
 }
 
 // Login checks a password and starts a session. previous is the token the
 // browser sent, if any: it is ended, so a session id never survives a login.
-func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, previous string, remember bool) (Session, User, error) {
+// device is the token of an earlier successful sign-in from this browser.
+func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, previous, device string, remember bool) (Session, User, error) {
 	ak := addrKey(addr)
 	// Anything that cannot be a login is refused before it costs a query or a hash.
 	// The name is known only for text that looks like one.
@@ -168,27 +226,48 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 	name := strings.ToLower(handle)
 	pair := ak + "|" + name
 	known := validName && s.known.has(pair)
-
-	// An address that failed a lot is blocked, except for a person who has
-	// signed in from it as this very name: one classmate guessing must not shut
-	// the rest of the class out.
-	if blocked, retry := s.loginFails.Blocked(ak); blocked && !known {
-		return Session{}, User{}, s.limited("login", ak, retry)
+	dev, trusted := "", false
+	if validName {
+		dev, trusted = s.trustedDevice(device, name)
 	}
-	if ok, retry := s.loginAddr.Allow(ak); !ok {
-		return Session{}, User{}, s.limited("login", ak, retry)
+
+	// A browser that has signed in to this account before has limits of its own
+	// and shares none with its address. Otherwise: an address that failed a lot
+	// is blocked, except for a person who has signed in from it as this very
+	// name: one classmate guessing must not shut the rest of the class out.
+	if !trusted {
+		if blocked, retry := s.loginFails.Blocked(ak); blocked && !known {
+			return Session{}, User{}, s.limited("login", ak, retry)
+		}
+		if ok, retry := s.loginAddr.Allow(ak); !ok {
+			return Session{}, User{}, s.limited("login", ak, retry)
+		}
 	}
 	if !validName || password == "" || utf8.RuneCountInString(password) > MaxPasswordLen {
 		s.loginFails.Spend(ak)
 		return Session{}, User{}, ErrInvalidCredentials
 	}
-	if ok, retry := s.loginPair.Allow(pair); !ok {
+	attempts, attempt := s.loginPair, pair
+	if trusted {
+		attempts, attempt = s.loginDevice, dev
+	}
+	if ok, retry := attempts.Allow(attempt); !ok {
 		return Session{}, User{}, s.limited("login", ak, retry)
+	}
+	// A server too busy to check the password costs no attempt.
+	busy := func(err error) (Session, User, error) {
+		if errors.Is(err, ErrBusy) {
+			attempts.Refund(attempt)
+			if !trusted {
+				s.loginAddr.Refund(ak)
+			}
+		}
+		return Session{}, User{}, err
 	}
 	// The pause on a name slows guessing from anywhere. A known address skips
 	// it, so that a stranger cannot make the owner wait by failing on purpose.
 	entered := false
-	if !known {
+	if !known && !trusted {
 		pause, done, ok := s.nameBackoff.Enter(name)
 		if !ok {
 			return Session{}, User{}, s.limited("login", ak, 5*time.Second)
@@ -204,13 +283,15 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 		if entered {
 			s.nameBackoff.Fail(name)
 		}
-		s.loginFails.Spend(ak)
+		if !trusted {
+			s.loginFails.Spend(ak)
+		}
 		return Session{}, User{}, ErrInvalidCredentials
 	}
 	acc, err := s.store.AccountByHandle(ctx, handle)
 	if errors.Is(err, ErrNotFound) {
 		if err := s.hasher.Burn(ctx, password); err != nil {
-			return Session{}, User{}, err
+			return busy(err)
 		}
 		return fail()
 	}
@@ -219,7 +300,7 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 	}
 	match, upgrade, err := s.hasher.Verify(ctx, password, acc.PasswordHash)
 	if err != nil {
-		return Session{}, User{}, err
+		return busy(err)
 	}
 	if !match || !acc.Active {
 		return fail()
@@ -246,7 +327,8 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 			s.log.Warn("ending the previous session", "error", err)
 		}
 	}
-	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered(acc.Role, remember)}, acc.User, nil
+	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered(acc.Role, remember),
+		Device: s.deviceToken(name)}, acc.User, nil
 }
 
 // upgradeHash stores the password again with the current settings. A failure

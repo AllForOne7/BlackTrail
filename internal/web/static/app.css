@@ -229,9 +229,35 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .conn { display:flex; gap:var(--sp-2); flex-wrap:wrap }
 .conn code { flex:1; white-space:nowrap; overflow-x:auto; min-width:min(100%, 260px); display:flex; align-items:center; padding:0 var(--sp-3); min-height:44px; background:var(--sunk); border:1px solid var(--line); border-radius:var(--r-ctl) }
 .question + .question { border-top:1px solid var(--line); padding-top:var(--sp-4); margin-top:var(--sp-4) }
-.answer { display:flex; gap:var(--sp-2); flex-wrap:wrap } .answer .input { flex:1; min-width:180px }
 .verdict { margin-top:var(--sp-3) }
 .hint-item { background:var(--sunk); border-radius:var(--r-ctl); padding:var(--sp-3); font-size:var(--t-sm) }
+
+/* One task: a single centred column, read from the title down to the answer. */
+.quest { max-width:760px; margin:0 auto }
+.quest .crumbs { margin-bottom:0 }
+.quest-card { padding:var(--sp-6) clamp(var(--sp-4), 5vw, var(--sp-7)) }
+.quest-head { text-align:center }
+.quest-points { font-size:var(--t-xl); font-weight:600; color:var(--accent) }
+.quest-meta { justify-content:center }
+.quest-card .prose { max-width:none }
+.quest-files { list-style:none; display:flex; flex-wrap:wrap; gap:var(--sp-3) }
+.quest-file { min-height:52px; padding:var(--sp-2) var(--sp-4); overflow-wrap:anywhere }
+.quest-size { font-weight:400; font-size:var(--t-xs); opacity:.85; white-space:nowrap }
+.quest-guest { text-align:center; border-top:1px solid var(--line); padding-top:var(--sp-5) }
+.quest-answers { border-top:1px solid var(--line); padding-top:var(--sp-5) }
+.quest-prompt { display:flex; justify-content:space-between; align-items:baseline; gap:var(--sp-3); font-weight:500 }
+.flag-field { position:relative }
+.flag-field .ico { position:absolute; left:var(--sp-4); top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none }
+.flag-field .input { min-height:56px; padding-left:calc(var(--sp-4) * 2 + 20px) }
+.flag-field:focus-within .ico { color:var(--accent) }
+.btn-lg { min-height:52px; font-size:var(--t-md) }
+.quest-answers .verdict { margin-top:var(--sp-3) }
+/* The result of an answer is a filled bar: right and wrong are told at a glance, */
+/* and by the mark and the words for those who do not see colour. */
+.quest-answers .alert { border-left-width:1px; align-items:center; font-weight:500 }
+.quest-answers .alert-ok { background:color-mix(in srgb, var(--ok) 16%, var(--s1)); border-color:var(--ok) }
+.quest-answers .alert-err { background:color-mix(in srgb, var(--err) 14%, var(--s1)); border-color:var(--err) }
+.quest-answers .alert-warn { background:color-mix(in srgb, var(--warn) 14%, var(--s1)); border-color:var(--warn) }
 
 /* ---------- public pages ---------- */
 .public-top { display:flex; align-items:center; gap:var(--sp-4); max-width:1200px; margin:0 auto; padding:var(--sp-4) clamp(16px, 4vw, 40px) }
@@ -290,7 +316,6 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
   .toast { bottom:76px }
   .card { padding:var(--sp-4) }
   h1 { font-size:var(--t-xl) }
-  .answer .btn { width:100% }
   .path > li { padding-left:48px }
   .node { width:34px; height:34px } .path > li::before { left:16px; top:38px }
   /* tables become cards */
@@ -328,7 +353,6 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 
 /* ---------- task page details ---------- */
 .label-top { font-size:var(--t-md); margin-bottom:var(--sp-3) }
-.verdict-next { margin-top:var(--sp-3) }
 .verdict:focus { outline:none }
 .prose table { border-collapse:collapse; width:100%; margin:var(--sp-4) 0; font-size:var(--t-sm) }
 .prose th, .prose td { border:1px solid var(--line); padding:var(--sp-2) var(--sp-3); text-align:left }
@@ -336,8 +360,6 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .prose a { color:var(--accent) }
 .hint-item + .hint-item { margin-top:var(--sp-2) }
 .prose h3 { font-size:var(--t-md); margin:var(--sp-5) 0 var(--sp-2) }
-.to-answer { display:none; align-self:flex-start }
-@media (max-width:1079px) { .to-answer { display:inline-flex } }
 
 /* ---------- catalog ---------- */
 .filters > summary { list-style:none; cursor:pointer }

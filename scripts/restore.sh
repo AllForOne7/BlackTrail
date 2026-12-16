@@ -15,6 +15,8 @@ src=$1
 [ -d "$src" ] || die "no such directory: $src"
 src=$(cd "$src" && pwd)
 
+keep_proxy
+
 say "checking the backup"
 dc up -d --wait db > /dev/null
 verify_backup "$src" || die "the backup did not pass the check; nothing was changed"
@@ -27,7 +29,7 @@ fi
 
 if [ "${BACKUP_SKIP_SAFETY:-0}" != 1 ] && [ -n "$(dc ps -q api)" ]; then
   say "making a backup of the current state first"
-  sh "$ROOT/scripts/backup.sh" || die "the safety backup failed; nothing was changed (set BACKUP_SKIP_SAFETY=1 to go on without it)"
+  BACKUP_PRUNE=0 sh "$ROOT/scripts/backup.sh" || die "the safety backup failed; nothing was changed (set BACKUP_SKIP_SAFETY=1 to go on without it)"
 fi
 
 say "stopping the application"
@@ -54,6 +56,9 @@ say "checking the result"
 dc run --rm --no-deps api admin files verify || die "some records have no file; see the list above"
 
 if [ "${BLACKTRAIL_NO_START:-0}" != 1 ]; then
+  # A backup from before an update has the older schema: bring it up to date,
+  # or the application would refuse to start.
+  dc -f compose.yml -f compose.migrate.yml run --rm --no-deps api migrate || die "the data is restored, but the migrations failed; see docs/deploy.md"
   dc up -d api > /dev/null
   say "the application is running again"
 fi

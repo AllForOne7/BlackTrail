@@ -28,10 +28,13 @@ type fakeAuth struct {
 	failWith   error // returned by Register, Login and Logout when set
 	calls      []fakeCall
 	nextToken  string
+	regClosed  bool
+	regNeeds   bool
 }
 
 type fakeCall struct {
 	kind, handle, password, previous string
+	code                             string
 	addr                             netip.Addr
 	remember                         bool
 }
@@ -59,8 +62,10 @@ func (f *fakeAuth) session() auth.Session {
 	return auth.Session{Token: f.nextToken, ExpiresAt: time.Now().Add(30 * 24 * time.Hour)}
 }
 
-func (f *fakeAuth) Register(_ context.Context, addr netip.Addr, handle, password string, remember bool) (auth.Session, auth.User, error) {
-	f.record(fakeCall{kind: "register", addr: addr, handle: handle, password: password, remember: remember})
+func (f *fakeAuth) Registration() (bool, bool) { return f.regClosed, f.regNeeds }
+
+func (f *fakeAuth) Register(_ context.Context, addr netip.Addr, handle, password, code string, remember bool) (auth.Session, auth.User, error) {
+	f.record(fakeCall{kind: "register", addr: addr, handle: handle, password: password, code: code, remember: remember})
 	if f.failWith != nil {
 		return auth.Session{}, auth.User{}, f.failWith
 	}
@@ -69,7 +74,7 @@ func (f *fakeAuth) Register(_ context.Context, addr netip.Addr, handle, password
 	return sess, auth.User{ID: 1, Handle: handle, Role: "student", Active: true}, nil
 }
 
-func (f *fakeAuth) Login(_ context.Context, addr netip.Addr, handle, password, previous string, remember bool) (auth.Session, auth.User, error) {
+func (f *fakeAuth) Login(_ context.Context, addr netip.Addr, handle, password, previous, device string, remember bool) (auth.Session, auth.User, error) {
 	f.record(fakeCall{kind: "login", addr: addr, handle: handle, password: password, previous: previous, remember: remember})
 	if f.failWith != nil {
 		return auth.Session{}, auth.User{}, f.failWith
@@ -361,7 +366,7 @@ func TestSessionCookie(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	ts := newTestServer(false)
-	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {" Olena "}, "password": {"correct horse"}, "next": {"/tasks/backup"}})))
+	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {" Olena "}, "password": {"correct horse"}, "password2": {"correct horse"}, "next": {"/tasks/backup"}})))
 	if w.Code != 303 || w.Header().Get("Location") != "/tasks/backup" {
 		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
 	}
@@ -371,7 +376,7 @@ func TestRegister(t *testing.T) {
 	if cookieNamed(w, plainSessionCookie) == nil {
 		t.Fatal("registration must sign the person in")
 	}
-	w = ts.do(sameOrigin(post("/register", url.Values{"handle": {"olena"}, "password": {"correct horse"}})))
+	w = ts.do(sameOrigin(post("/register", url.Values{"handle": {"olena"}, "password": {"correct horse"}, "password2": {"correct horse"}})))
 	if w.Header().Get("Location") != "/me" {
 		t.Fatalf("default destination %q", w.Header().Get("Location"))
 	}
@@ -379,7 +384,7 @@ func TestRegister(t *testing.T) {
 
 func TestRegisterShowsEveryProblemAndNeverRepeatsThePassword(t *testing.T) {
 	ts := newTestServer(false)
-	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"ol ena"}, "password": {"short"}})))
+	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"ol ena"}, "password": {"short"}, "password2": {"short"}})))
 	body := w.Body.String()
 	if w.Code != 422 {
 		t.Fatalf("%d", w.Code)
@@ -399,7 +404,7 @@ func TestRegisterShowsEveryProblemAndNeverRepeatsThePassword(t *testing.T) {
 		t.Fatal("invalid input must not reach the accounts code")
 	}
 	for _, password := range []string{strings.Repeat("a", 200), "bad\x00password", "Olena-Ua1"} {
-		w = ts.do(sameOrigin(post("/register", url.Values{"handle": {"Olena-Ua1"}, "password": {password}})))
+		w = ts.do(sameOrigin(post("/register", url.Values{"handle": {"Olena-Ua1"}, "password": {password}, "password2": {password}})))
 		if w.Code != 422 || cookieNamed(w, plainSessionCookie) != nil {
 			t.Errorf("password %q: %d", password[:min(len(password), 8)], w.Code)
 		}
@@ -421,7 +426,7 @@ func TestRegisterOutcomes(t *testing.T) {
 	for _, c := range cases {
 		ts := newTestServer(false)
 		ts.auth.failWith = c.err
-		w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"olena"}, "password": {"correct horse"}})))
+		w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"olena"}, "password": {"correct horse"}, "password2": {"correct horse"}})))
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.text) || w.Header().Get("Retry-After") != c.header {
 			t.Errorf("%v: %d retry-after=%q", c.err, w.Code, w.Header().Get("Retry-After"))
 		}
@@ -707,7 +712,7 @@ func TestFormMarkupIsValid(t *testing.T) {
 			t.Errorf("%s: a template condition leaked into the markup", path)
 		}
 	}
-	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"x"}, "password": {"short"}})))
+	w := ts.do(sameOrigin(post("/register", url.Values{"handle": {"x"}, "password": {"short"}, "password2": {"short"}})))
 	if body := w.Body.String(); strings.Contains(body, " else") || !strings.Contains(body, `aria-describedby="handle-e"`) {
 		t.Error("the error state has broken attributes")
 	}
@@ -808,7 +813,7 @@ func TestChangePasswordPage(t *testing.T) {
 		ts := newTestServer(false)
 		signedIn(ts)
 		ts.auth.changeErr = c.err
-		w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"current": {"old secret"}, "new": {"brand new secret"}}), plainSessionCookie, token)))
+		w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"current": {"old secret"}, "new": {"brand new secret"}, "new2": {"brand new secret"}}), plainSessionCookie, token)))
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.text) {
 			t.Errorf("%s: %d", c.name, w.Code)
 		}
@@ -824,7 +829,7 @@ func TestChangePasswordPage(t *testing.T) {
 	}
 	ts := newTestServer(false)
 	signedIn(ts)
-	w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"new": {"brand new secret"}}), plainSessionCookie, token)))
+	w := ts.do(sameOrigin(withSession(post("/me/password", url.Values{"new": {"brand new secret"}, "new2": {"brand new secret"}}), plainSessionCookie, token)))
 	if w.Code != 422 || len(ts.auth.calls) != 0 {
 		t.Errorf("an empty current password must not reach the accounts code: %d", w.Code)
 	}

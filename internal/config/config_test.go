@@ -46,7 +46,7 @@ func TestLoadProxiesAndLimits(t *testing.T) {
 	c, err := Load(env(map[string]string{
 		"BLACKTRAIL_DATABASE_URL":      "x",
 		"BLACKTRAIL_TRUSTED_PROXIES":   " 10.0.0.0/8, 172.18.0.3 ,fd00::/8",
-		"BLACKTRAIL_LOGIN_PER_MINUTE":  "70",
+		"BLACKTRAIL_LOGIN_PER_MINUTE":  "170",
 		"BLACKTRAIL_HASH_CONCURRENCY":  "2",
 		"BLACKTRAIL_REGISTER_PER_HOUR": "200",
 	}))
@@ -62,7 +62,7 @@ func TestLoadProxiesAndLimits(t *testing.T) {
 			t.Errorf("proxy %d = %v, want %v", i, c.TrustedProxies[i], p)
 		}
 	}
-	if c.LoginPerMinute != 70 || c.LoginAddrPerMinute != 70 || c.HashConcurrency != 2 || c.RegisterPerHour != 200 {
+	if c.LoginPerMinute != 170 || c.LoginAddrPerMinute != 170 || c.HashConcurrency != 2 || c.RegisterPerHour != 200 {
 		t.Errorf("limits %+v: one name must not be allowed more than the whole address", c)
 	}
 }

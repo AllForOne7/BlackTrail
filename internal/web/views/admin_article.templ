@@ -278,6 +278,9 @@ templ AdminArticleFormPage(p Page, f ArticleForm) {
 			<aside class="stack pub-panel">
 				<section class="card stack-sm">
 					<h2 class="label">{ p.T("ed.sec.publish") }</h2>
+					if f.TopicDraft {
+						@topicDraftAlert(p)
+					}
 					<ul class="items small check-list">
 						for _, c := range f.Checks {
 							<li>

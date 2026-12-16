@@ -116,6 +116,8 @@ type CheckLine struct {
 
 // TaskForm is the form of a task.
 type TaskForm struct {
+	// TopicDraft: published, but its topic is not, so nobody sees it.
+	TopicDraft           bool
 	ID                   int64 // 0 for a new task
 	Version              string
 	Status               string
@@ -184,6 +186,8 @@ type LinkRow struct {
 
 // ArticleForm is the form of an article.
 type ArticleForm struct {
+	// TopicDraft: published, but its topic is not, so nobody sees it.
+	TopicDraft       bool
 	ID               int64 // 0 for a new article
 	Version          string
 	Status           string

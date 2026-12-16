@@ -68,7 +68,6 @@ func samplePage() learn.Page {
 			{Question: learn.Question{ID: 11, Points: 60, Prompt: learn.Text{UK: "Який прапор?"}}},
 		},
 		HintCount: 2, NextHint: 100, Total: 100,
-		Next: &learn.Link{Slug: "open-dir", Title: learn.Text{UK: "Відкритий каталог"}},
 	}
 }
 
@@ -120,7 +119,7 @@ func TestSignedInSeesTheWholePage(t *testing.T) {
 	ts := learnServer(&fakeLearn{page: samplePage()})
 	body := taskGet(ts, "/tasks/backup", true).Body.String()
 	for _, want := range []string{"lab.example.test:8080", `name="answer"`, "Питання 1", "40 балів", "Відкрити підказку (залишилось 2)",
-		`value="100"`, "Відкритий каталог", "Середнє"} {
+		`value="100"`, "Середнє", "Відправити"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -189,9 +188,18 @@ func TestAnswerResultStaysOnThePage(t *testing.T) {
 		if w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: the page of an answer must not be cached", c.name)
 		}
-		// The submitted text is not echoed back and not logged.
-		if strings.Contains(w.Body.String(), "BT{x}") || strings.Contains(ts.logs.String(), "BT{x}") {
-			t.Errorf("%s: the answer text leaked", c.name)
+		// The submitted text is never logged. It comes back only in the answer field,
+		// to be corrected instead of typed again, and not at all once accepted.
+		refused := c.v.Kind != learn.Correct && c.v.Kind != learn.Already
+		want := 0
+		if refused {
+			want = 1
+		}
+		if n := strings.Count(w.Body.String(), "BT{x}"); n != want || refused && !strings.Contains(w.Body.String(), `value="BT{x}"`) {
+			t.Errorf("%s: the answer is in the page %d times, want %d, in its field", c.name, n, want)
+		}
+		if strings.Contains(ts.logs.String(), "BT{x}") {
+			t.Errorf("%s: the answer text reached the log", c.name)
 		}
 	}
 }

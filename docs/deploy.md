@@ -124,7 +124,8 @@ docker compose run --rm api admin create <ник>     # пароль печат�
 `compose.migrate.yml` — единственное место, где контейнер получает пароль владельца схемы. Работающее
 приложение его не имеет.
 
-Проверка: `curl -fsS https://example.org/healthz` отвечает `200`; `/readyz` ещё и проверяет базу.
+Проверка: `curl -fsS https://example.org/healthz` отвечает `200`; `/readyz` ещё и проверяет базу и
+что в ней применены все миграции этой версии.
 Войдите администратором, смените временный пароль, откройте «Журнал» и убедитесь, что cookie
 помечена `Secure` (вкладка «Приложение» в инструментах браузера).
 
@@ -134,10 +135,18 @@ docker compose run --rm api admin create <ник>     # пароль печат�
 2. Получите новый код (`git pull`).
 3. Примените миграции **до** запуска новой версии:
    `docker compose -f compose.yml -f compose.migrate.yml run --build --rm api migrate`.
-4. Перезапустите: `docker compose -f compose.yml -f compose.proxy.yml up -d --build`.
+4. Перезапустите: `docker compose -f compose.yml -f compose.proxy.yml up -d --build`. Без шага 3
+   приложение не запустится и напишет в журнал, что схема базы старее.
 5. Проверьте `/readyz` и журнал: `docker compose logs --tail 50 api`.
 
-Миграции обратимы (`goose` Down), но откат данных — это восстановление из копии, а не Down.
+Команды отката миграций нет: назад — только восстановление из копии.
+
+Чтобы скрипты копий и обычный `docker compose up` не публиковали приложение в обход прокси, задайте в
+`.env` набор файлов (на Windows разделитель `;`):
+
+```
+COMPOSE_FILE=compose.yml:compose.proxy.yml
+```
 
 ## 5. Журналы и диагностика
 
@@ -158,6 +167,7 @@ docker compose ps
 | Лимит входа не срабатывает при переборе | в `BLACKTRAIL_TRUSTED_PROXIES` слишком широкая сеть или прокси не перезаписывает `X-Forwarded-For` |
 | 413 при загрузке файла | `client_max_body_size` меньше 26 МБ |
 | `api` перезапускается | `docker compose logs api`: чаще всего неверный `.env` или не применены миграции |
+| `/readyz` отвечает 503, а база работает | не применены миграции (шаг 3 обновления) |
 | `/readyz` отвечает 503 | база недоступна: `docker compose ps db`, `docker compose logs db` |
 | «Ответы больше не сходятся» после переноса | в `.env` другой `BLACKTRAIL_ANSWER_KEY` |
 | Файл в статье не открывается | запись есть, а файла на томе нет: `docker compose run --rm api admin files verify` |

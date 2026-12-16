@@ -54,14 +54,21 @@ migration=$(dc exec -T db psql -U blacktrail_owner -d blacktrail -Atc "SELECT ma
 say "checking the backup"
 verify_backup "$dir" || die "the backup did not pass the check"
 
-# Retention: the newest $BACKUP_KEEP stay. Only directories named like a stamp are touched.
-n=0
-for d in $(ls -1d "$BACKUP_DIR"/[0-9]*T[0-9]*Z 2>/dev/null | sort -r); do
-  n=$((n + 1))
-  if [ "$n" -gt "$BACKUP_KEEP" ]; then
-    rm -rf "$d"
-    say "removed the old backup $(basename "$d")"
-  fi
-done
+# Retention: the newest $BACKUP_KEEP stay. Only directories named like a stamp are
+# touched. restore.sh turns this off (BACKUP_PRUNE=0): the safety backup it takes
+# must not remove the very backup it is about to restore.
+# The list comes from a glob, not from the output of ls: a path with a space in it
+# stays one path. A glob is sorted, and so the oldest come first.
+if [ "${BACKUP_PRUNE:-1}" = 1 ]; then
+  set --
+  for d in "$BACKUP_DIR"/[0-9]*T[0-9]*Z; do
+    if [ -d "$d" ]; then set -- "$@" "$d"; fi
+  done
+  while [ "$#" -gt "$BACKUP_KEEP" ]; do
+    rm -rf "$1"
+    say "removed the old backup $(basename "$1")"
+    shift
+  done
+fi
 say "backup ready: $dir ($(du -sh "$dir" | cut -f1))"
 trap - EXIT

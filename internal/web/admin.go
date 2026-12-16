@@ -336,6 +336,17 @@ func (s *server) adminTasks(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, views.AdminTasksPage(p, v))
 }
 
+// topicHidden tells that the topic is one of the list and is not published:
+// what is in it is not shown to anybody, whatever its own status says.
+func topicHidden(topics []editor.Topic, id int64) bool {
+	for _, t := range topics {
+		if t.ID == id {
+			return t.Status != editor.Published
+		}
+	}
+	return false
+}
+
 // taskForm prepares the form of a task. The stored answers are never in it:
 // a question says only whether it has one.
 func (s *server) taskForm(ctx context.Context, p views.Page, a editor.Actor, t editor.Task) (views.TaskForm, error) {
@@ -387,6 +398,11 @@ func (s *server) taskForm(ctx context.Context, p views.Page, a editor.Actor, t e
 	f.Hints = append(f.Hints, views.HintRow{N: len(t.Hints)})
 	for _, c := range editor.Checklist(t) {
 		f.Checks = append(f.Checks, views.CheckLine{Text: p.T(c.Key), OK: c.OK, Warn: c.Warn})
+	}
+	if t.TopicID != 0 {
+		hidden := topicHidden(topics, t.TopicID)
+		f.Checks = append(f.Checks, views.CheckLine{Text: p.T("ed.check.topicpub"), OK: !hidden, Warn: true})
+		f.TopicDraft = hidden && f.Status == editor.Published
 	}
 	return f, nil
 }

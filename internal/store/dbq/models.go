@@ -23,6 +23,8 @@ type Article struct {
 	BodyUk    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	WordsEn   int32
+	WordsUk   int32
 }
 
 type ArticleImage struct {

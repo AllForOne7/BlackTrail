@@ -2,9 +2,6 @@ package views
 
 import "strconv"
 
-// LinkView is a neighbouring task.
-type LinkView struct{ Slug, Title string }
-
 // QuestionView is one question with the state of the visitor.
 type QuestionView struct {
 	ID      int64
@@ -24,6 +21,7 @@ type VerdictView struct {
 	Points  int
 	Date    string // for "already"
 	Seconds int    // for "limited"
+	Typed   string // what was sent, to be corrected rather than typed again
 }
 
 // ArticleLink is an article to read before the task.
@@ -61,7 +59,6 @@ type TaskView struct {
 	Hints                    []HintView
 	HintCount                int
 	NextHint                 int64
-	Prev, Next               *LinkView
 	Articles                 []ArticleLink
 	Files                    []FileLink
 	// Preview is set on the page "as a student" in the editor: nothing on it is sent anywhere.
@@ -121,167 +118,166 @@ func verdictMark(kind string) string {
 	return "!"
 }
 
-// Task is the page of one task: the condition on the left, the answers on the
-// right (below the condition on a narrow screen).
+// Task is the page of one task: one centred card that reads from top to bottom,
+// the condition first, then what to take with you, and the answer at the end.
 templ Task(p Page, t TaskView) {
 	@layout(p, t.Title) {
-		<section class={ "stack-lg", templ.KV("track-defence", t.Track == "defence") }>
+		<section class={ "quest stack", templ.KV("track-defence", t.Track == "defence") }>
 			if t.Preview != nil {
 				@previewBar(p, t.Preview)
 			}
-			<div class="stack-sm">
-				<p class="crumbs small muted">
-					<span>{ p.T("track." + t.Track) }</span> / <span>{ t.TopicTitle }</span>
-				</p>
-				<h1>{ t.Title }</h1>
-				<div class="row">
-					<span class={ "diff diff-" + strconv.Itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.difficultyName(t.Difficulty) }</span>
+			<p class="crumbs small muted">
+				<span>{ p.T("track." + t.Track) }</span> / <span>{ t.TopicTitle }</span>
+			</p>
+			<article class="card quest-card stack-lg">
+				<header class="quest-head stack-sm">
+					<h1>{ t.Title }</h1>
 					if t.QuestionCount > 0 {
-						<span class="chip num">{ p.Points(t.Total) }</span>
+						<p class="quest-points num">{ p.Points(t.Total) }</p>
 					}
-					if !t.Guest {
-						if t.Passed {
-							<span class="chip chip-ok">✓ { p.T("task.passed") }</span>
-						} else if t.QuestionCount > 0 {
-							<span class={ t.trackClass() }>{ p.Tf("task.progress", t.SolvedCount, t.QuestionCount) }</span>
-						}
-					}
-				</div>
-				if t.QuestionCount > 0 {
-					<a class="btn btn-sm to-answer" href="#answer">{ p.T("task.toanswer") } ↓</a>
-				}
-				if t.Fallback {
-					<p class="help">† { p.T("task.fallback") }</p>
-				}
-			</div>
-			<div class="solve">
-				<div class="stack-lg">
-					for _, a := range t.Articles {
-						<div class="alert">
-							<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"></path></svg>
-							<span><strong>{ p.T("task.readfirst") }</strong> <a href={ templ.SafeURL("/articles/" + a.Slug) }>{ a.Title }</a> · { p.Tf("task.minutes", a.Minutes) }</span>
-						</div>
-					}
-					<div class="prose">
-						@templ.Raw(t.Body)
-						if t.Steps != "" {
-							<h2>{ p.T("task.steps") }</h2>
-							@templ.Raw(t.Steps)
+					<div class="row quest-meta">
+						<span class={ "diff diff-" + strconv.Itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.difficultyName(t.Difficulty) }</span>
+						if !t.Guest {
+							if t.Passed {
+								<span class="chip chip-ok">✓ { p.T("task.passed") }</span>
+							} else if t.QuestionCount > 1 {
+								<span class={ t.trackClass() }>{ p.Tf("task.progress", t.SolvedCount, t.QuestionCount) }</span>
+							}
 						}
 					</div>
-					if t.Prev != nil || t.Next != nil {
-						<nav class="row between" aria-label={ p.T("task.neighbours") }>
-							if t.Prev != nil {
-								<a class="btn btn-ghost" href={ templ.SafeURL("/tasks/" + t.Prev.Slug) }>← { t.Prev.Title }</a>
-							} else {
-								<span></span>
-							}
-							if t.Next != nil {
-								<a class="btn btn-ghost" href={ templ.SafeURL("/tasks/" + t.Next.Slug) }>{ t.Next.Title } →</a>
-							}
-						</nav>
+					if t.Fallback {
+						<p class="help">† { p.T("task.fallback") }</p>
+					}
+				</header>
+				for _, a := range t.Articles {
+					<div class="alert">
+						<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"></path></svg>
+						<span><strong>{ p.T("task.readfirst") }</strong> <a href={ templ.SafeURL("/articles/" + a.Slug) }>{ a.Title }</a> · { p.Tf("task.minutes", a.Minutes) }</span>
+					</div>
+				}
+				<div class="prose">
+					@templ.Raw(t.Body)
+					if t.Steps != "" {
+						<h2>{ p.T("task.steps") }</h2>
+						@templ.Raw(t.Steps)
 					}
 				</div>
-				<div class="work stack" id="answer">
-					if t.Guest {
-						<section class="card stack-sm">
-							<h2 class="label">{ p.T("task.guest.title") }</h2>
-							<p class="small muted">{ p.T("task.guest.text") }</p>
-							<div class="row">
-								<a class="btn btn-primary" href={ templ.SafeURL(withNext("/login", p.Path)) }>{ p.T("nav.login") }</a>
-								<a class="btn" href={ templ.SafeURL(withNext("/register", p.Path)) }>{ p.T("task.guest.register") }</a>
+				if t.Guest {
+					<section class="quest-guest stack-sm" id="answer">
+						<h2 class="label">{ p.T("task.guest.title") }</h2>
+						<p class="small muted">{ p.T("task.guest.text") }</p>
+						<div class="row quest-meta">
+							<a class="btn btn-primary" href={ templ.SafeURL(withNext("/login", p.Path)) }>{ p.T("nav.login") }</a>
+							<a class="btn" href={ templ.SafeURL(withNext("/register", p.Path)) }>{ p.T("task.guest.register") }</a>
+						</div>
+					</section>
+				} else {
+					if t.Connection != "" {
+						<section class="stack-sm" aria-labelledby="conn-h">
+							<h2 class="label" id="conn-h">{ p.T("task.conn") }</h2>
+							<div class="conn">
+								<code>{ t.Connection }</code>
+								<button type="button" class="btn" data-copy={ t.Connection } data-done={ p.T("task.conn.copied") }>{ p.T("task.conn.copy") }</button>
 							</div>
+							<p class="help" data-copy-status role="status"></p>
 						</section>
-					} else {
-						if len(t.Questions) > 0 {
-							@questionsCard(p, t)
-						}
-						if t.Connection != "" || len(t.Files) > 0 {
-							<section class="card stack-sm">
-								if t.Connection != "" {
-									<h2 class="label">{ p.T("task.conn") }</h2>
-									<div class="conn">
-										<code>{ t.Connection }</code>
-										<button type="button" class="btn" data-copy={ t.Connection } data-done={ p.T("task.conn.copied") }>{ p.T("task.conn.copy") }</button>
-									</div>
-									<p class="help" data-copy-status role="status"></p>
-								}
-								if len(t.Files) > 0 {
-									<h2 class="label">{ p.T("task.files") }</h2>
-									<ul class="items">
-										for _, f := range t.Files {
-											<li>
-												<span class="accent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M12 11v6M9.5 14.5 12 17l2.5-2.5"></path></svg></span>
-												<span class="grow"><a class="title" href={ templ.SafeURL(t.fileURL(f.ID)) }>{ f.Name }</a></span>
-												<span class="xs muted num">{ f.Size }</span>
-											</li>
-										}
-									</ul>
-								}
-							</section>
-						}
-						@hintsCard(p, t)
 					}
-				</div>
-			</div>
+					if len(t.Files) > 0 {
+						<section aria-labelledby="files-h">
+							<h2 class="sr" id="files-h">{ p.T("task.files") }</h2>
+							<ul class="quest-files">
+								for _, f := range t.Files {
+									<li>
+										<a class="btn btn-primary quest-file" href={ templ.SafeURL(t.fileURL(f.ID)) }>
+											<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"></path></svg>
+											<span>{ f.Name }</span>
+											<span class="quest-size num">{ f.Size }</span>
+										</a>
+									</li>
+								}
+							</ul>
+						</section>
+					}
+					@hintsBlock(p, t)
+					if len(t.Questions) > 0 {
+						@answers(p, t)
+					}
+				}
+			</article>
 		</section>
 	}
 }
 
-templ questionsCard(p Page, t TaskView) {
-	<section class="card" aria-labelledby="answers-h">
-		<h2 class="label label-top" id="answers-h">{ p.T("task.answers") }</h2>
+templ answers(p Page, t TaskView) {
+	<section class="quest-answers" id="answer" aria-labelledby="answers-h">
+		<h2 class="sr" id="answers-h">{ p.T("task.answers") }</h2>
 		for _, q := range t.Questions {
-			<div class="question" id={ "q" + strconv.FormatInt(q.ID, 10) }>
-				<h3 class="label">{ p.Tf("task.question", q.Number) } · { p.Points(q.Points) }</h3>
-				<p class="small">{ q.Prompt }</p>
+			<div class="question stack-sm" id={ "q" + strconv.FormatInt(q.ID, 10) }>
+				<h3 class="sr">{ p.Tf("task.question", q.Number) }</h3>
+				<div class="quest-prompt">
+					<p>{ q.Prompt }</p>
+					if len(t.Questions) > 1 {
+						<span class="chip num">{ p.Points(q.Points) }</span>
+					}
+				</div>
 				if q.Solved {
-					<p class="ok small">✓ { p.Tf("task.solved", p.Points(q.Earned)) }</p>
+					if q.Verdict != nil {
+						@verdict(p, t, *q.Verdict)
+					} else {
+						<p class="alert alert-ok"><span aria-hidden="true">✓</span><span>{ p.Tf("task.solved", p.Points(q.Earned)) }</span></p>
+					}
 				} else if t.Preview != nil {
-					<div class="stack-sm">
-						<div class="answer">
-							<label class="sr" for={ "a" + strconv.FormatInt(q.ID, 10) }>{ p.Tf("task.answer.label", q.Number) }</label>
-							<input class="input mono" id={ "a" + strconv.FormatInt(q.ID, 10) } disabled placeholder={ q.Format }/>
-							<button type="button" class="btn btn-primary" disabled>{ p.T("task.check") }</button>
-						</div>
-						if q.Format != "" {
-							<p class="help">{ p.Tf("task.format", q.Format) }</p>
-						}
-						<p class="help">{ p.T("ed.asstudent.noanswer") }</p>
-					</div>
+					@flagField(p, q, true)
+					<button type="button" class="btn btn-primary btn-block btn-lg" disabled>{ p.T("task.check") }</button>
+					<p class="help">{ p.T("ed.asstudent.noanswer") }</p>
 				} else {
 					<form method="post" action={ templ.SafeURL(t.action() + "/answer") } class="stack-sm" novalidate data-once>
 						<input type="hidden" name="question" value={ strconv.FormatInt(q.ID, 10) }/>
-						<div class="answer">
-							<label class="sr" for={ "a" + strconv.FormatInt(q.ID, 10) }>{ p.Tf("task.answer.label", q.Number) }</label>
-							<input
-								class="input mono"
-								id={ "a" + strconv.FormatInt(q.ID, 10) }
-								name="answer"
-								maxlength="512"
-								autocomplete="off"
-								autocapitalize="off"
-								spellcheck="false"
-								if q.Format != "" {
-									placeholder={ q.Format }
-								}
-								if q.Verdict != nil && (q.Verdict.Kind == "empty" || q.Verdict.Kind == "long") {
-									aria-invalid="true"
-								}
-							/>
-							<button type="submit" class="btn btn-primary" data-busy={ p.T("task.checking") }>{ p.T("task.check") }</button>
-						</div>
-						if q.Format != "" {
-							<p class="help">{ p.Tf("task.format", q.Format) }</p>
+						@flagField(p, q, false)
+						if q.Verdict != nil {
+							@verdict(p, t, *q.Verdict)
 						}
+						<button type="submit" class="btn btn-primary btn-block btn-lg" data-busy={ p.T("task.checking") }>{ p.T("task.check") }</button>
 					</form>
-				}
-				if q.Verdict != nil {
-					@verdict(p, t, *q.Verdict)
 				}
 			</div>
 		}
 	</section>
+}
+
+// flagField is the line the answer is typed into, with the format under it.
+templ flagField(p Page, q QuestionView, disabled bool) {
+	<div>
+		<label class="sr" for={ "a" + strconv.FormatInt(q.ID, 10) }>{ p.Tf("task.answer.label", q.Number) }</label>
+		<div class="flag-field">
+			<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-2.5 4.5L18 13H5"></path></svg>
+			<input
+				class="input mono"
+				id={ "a" + strconv.FormatInt(q.ID, 10) }
+				if !disabled {
+					name="answer"
+				}
+				maxlength="512"
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				disabled?={ disabled }
+				if q.Verdict != nil {
+					value={ q.Verdict.Typed }
+				}
+				if q.Format != "" {
+					placeholder={ q.Format }
+					aria-describedby={ "f" + strconv.FormatInt(q.ID, 10) }
+				}
+				if q.Verdict != nil && (q.Verdict.Kind == "empty" || q.Verdict.Kind == "long") {
+					aria-invalid="true"
+				}
+			/>
+		</div>
+		if q.Format != "" {
+			<p class="help" id={ "f" + strconv.FormatInt(q.ID, 10) }>{ p.Tf("task.format", q.Format) }</p>
+		}
+	</div>
 }
 
 templ verdict(p Page, t TaskView, v VerdictView) {
@@ -308,9 +304,6 @@ templ verdict(p Page, t TaskView, v VerdictView) {
 				}
 			</span>
 		</p>
-		if v.Kind == "correct" && t.Passed && t.Next != nil {
-			<p class="verdict-next"><a class="btn btn-primary btn-block" href={ templ.SafeURL("/tasks/" + t.Next.Slug) }>{ p.Tf("task.next", t.Next.Title) }</a></p>
-		}
 	</div>
 }
 
@@ -321,9 +314,9 @@ func verdictRole(kind string) string {
 	return "alert"
 }
 
-templ hintsCard(p Page, t TaskView) {
+templ hintsBlock(p Page, t TaskView) {
 	if t.HintCount > 0 {
-		<section class="card stack-sm" id="hints" aria-labelledby="hints-h">
+		<section class="stack-sm" id="hints" aria-labelledby="hints-h">
 			<h2 class="label" id="hints-h">{ p.T("task.hints") }</h2>
 			for _, h := range t.Hints {
 				<p class="hint-item"><strong>{ p.Tf("task.hint.n", h.Number) }.</strong> { h.Text }</p>
@@ -333,7 +326,7 @@ templ hintsCard(p Page, t TaskView) {
 			} else if t.NextHint != 0 {
 				<form method="post" action={ templ.SafeURL(t.action() + "/hint") } data-once>
 					<input type="hidden" name="hint" value={ strconv.FormatInt(t.NextHint, 10) }/>
-					<button type="submit" class="btn btn-block" data-busy={ p.T("task.checking") }>{ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) }</button>
+					<button type="submit" class="btn" data-busy={ p.T("task.checking") }>{ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) }</button>
 				</form>
 			} else {
 				<p class="help">{ p.T("task.hints.all") }</p>

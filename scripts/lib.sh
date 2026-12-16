@@ -39,6 +39,24 @@ key_fingerprint() {
   printf 'blacktrail-key:%s' "$k" | sha | cut -c1-16
 }
 
+# A stack behind a reverse proxy (compose.proxy.yml) publishes the application on
+# the loopback address only. Making the container again from compose.yml alone
+# would open it to the network, so when the existing one is published that way the
+# override stays in use. A COMPOSE_FILE set by the operator wins.
+keep_proxy() {
+  [ -z "${COMPOSE_FILE:-}" ] || return 0
+  if grep -q '^COMPOSE_FILE=' "$ROOT/.env" 2>/dev/null; then return 0; fi
+  c=$(dc ps -aq api)
+  [ -n "$c" ] || return 0
+  ips=$(docker inspect -f '{{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}} {{end}}{{end}}' "$c")
+  [ "$ips" = "127.0.0.1 " ] || return 0
+  # A comma, so that Git Bash does not take the value for a list of paths.
+  COMPOSE_PATH_SEPARATOR=,
+  COMPOSE_FILE=compose.yml,compose.proxy.yml
+  export COMPOSE_PATH_SEPARATOR COMPOSE_FILE
+  say "the application is behind a proxy: compose.proxy.yml stays in use"
+}
+
 # Checks the files of one backup directory. Prints what is wrong and returns 1.
 verify_backup() {
   d=$1

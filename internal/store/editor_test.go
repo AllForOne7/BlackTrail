@@ -169,7 +169,7 @@ func TestEditorTaskLifecycleThroughTheDatabase(t *testing.T) {
 		t.Fatalf("publish: %+v %v", pub, err)
 	}
 	// The stored value is an HMAC that the answer service accepts, and no text of the answer is anywhere.
-	_, stu, err := f.fixture.svc.Register(ctx, addr, "stud", pw, true)
+	_, stu, err := f.fixture.svc.Register(ctx, addr, "stud", pw, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}

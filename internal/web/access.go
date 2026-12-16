@@ -14,8 +14,9 @@ import (
 
 // Authenticator is what the pages need from the accounts code.
 type Authenticator interface {
-	Register(ctx context.Context, addr netip.Addr, handle, password string, remember bool) (auth.Session, auth.User, error)
-	Login(ctx context.Context, addr netip.Addr, handle, password, previous string, remember bool) (auth.Session, auth.User, error)
+	Register(ctx context.Context, addr netip.Addr, handle, password, code string, remember bool) (auth.Session, auth.User, error)
+	Registration() (closed, needCode bool)
+	Login(ctx context.Context, addr netip.Addr, handle, password, previous, device string, remember bool) (auth.Session, auth.User, error)
 	Logout(ctx context.Context, token string) error
 	Authenticate(ctx context.Context, token string) (auth.Identity, error)
 	ChangePassword(ctx context.Context, userID int64, token, current, next string) error
@@ -64,6 +65,25 @@ func (s *server) setSession(w http.ResponseWriter, sess auth.Session) {
 		c.Expires, c.MaxAge = sess.ExpiresAt, int(time.Until(sess.ExpiresAt).Seconds())
 	}
 	http.SetCookie(w, c)
+	if sess.Device != "" {
+		// Sent to the sign-in page only; see auth/device.go.
+		http.SetCookie(w, &http.Cookie{
+			Name: deviceCookie, Value: sess.Device, Path: "/login", MaxAge: int(deviceMaxAge.Seconds()),
+			HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode,
+		})
+	}
+}
+
+const (
+	deviceCookie = "bt_device"
+	deviceMaxAge = 30 * 24 * time.Hour
+)
+
+func deviceToken(r *http.Request) string {
+	if c, err := r.Cookie(deviceCookie); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 func (s *server) clearSession(w http.ResponseWriter) {

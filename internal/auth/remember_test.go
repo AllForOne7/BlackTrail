@@ -11,7 +11,7 @@ func TestRememberMeIsForStudentsOnly(t *testing.T) {
 	ctx, e := context.Background(), setup(t)
 	addr := netip.MustParseAddr("198.51.100.77")
 
-	_, _, err := e.svc.Register(ctx, addr, "student1", goodPW, false)
+	_, _, err := e.svc.Register(ctx, addr, "student1", goodPW, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestRememberMeIsForStudentsOnly(t *testing.T) {
 		persistent bool
 		life       time.Duration
 	}{{false, false, day}, {true, true, long}} {
-		sess, _, err := e.svc.Login(ctx, addr, "student1", goodPW, "", c.remember)
+		sess, _, err := e.svc.Login(ctx, addr, "student1", goodPW, "", "", c.remember)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestRememberMeIsForStudentsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, _, err := e.svc.Login(ctx, addr, "boss", pw, "", true)
+	sess, _, err := e.svc.Login(ctx, addr, "boss", pw, "", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}

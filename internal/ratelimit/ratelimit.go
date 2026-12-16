@@ -80,6 +80,16 @@ func (l *Limiter) Spend(key string) {
 	}
 }
 
+// Refund gives back a token taken for an attempt that was never made, because
+// the server was too busy for it.
+func (l *Limiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b, _ := l.refill(key); b != nil {
+		b.tokens = min(l.burst, b.tokens+1)
+	}
+}
+
 // Len is the number of keys that are being tracked.
 func (l *Limiter) Len() int {
 	l.mu.Lock()

@@ -8,6 +8,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -101,6 +103,15 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	// An update without its migrations would start and then fail page by page.
+	// Only a database that answers and is behind stops the start.
+	check, done := context.WithTimeout(ctx, 3*time.Second)
+	err = database.CheckSchema(check, pool)
+	done()
+	if errors.Is(err, database.ErrSchemaBehind) {
+		return err
+	}
+
 	if !cfg.CookieSecure {
 		log.Warn("session cookies are not marked Secure: use this only on a local machine, never on a public site")
 	}
@@ -129,7 +140,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: web.NewHandler(web.Options{
-			Log: log, DB: pool, Auth: accounts,
+			Log: log, DB: readiness{pool}, Auth: accounts,
 			Learn:        learn.NewService(learn.Options{Store: store.New(pool), Key: cfg.AnswerKey}),
 			Files:        files.New(cfg.DataDir),
 			Editor:       editor.NewService(editor.Options{Store: store.NewEditorStore(store.New(pool)), Key: cfg.AnswerKey}),
@@ -161,6 +172,12 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	defer cancel()
 	return srv.Shutdown(shutdown)
 }
+
+// readiness is what /readyz asks: the database answers and has the schema of
+// this build.
+type readiness struct{ pool *pgxpool.Pool }
+
+func (r readiness) Ping(ctx context.Context) error { return database.CheckSchema(ctx, r.pool) }
 
 // admin opens the database for one command and runs it.
 func admin(ctx context.Context, cfg config.Config, log *slog.Logger, args []string) error {
@@ -197,7 +214,7 @@ func newAccounts(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*auth
 	if slots == 0 {
 		slots = min(runtime.NumCPU(), 4)
 	}
-	hasher, err := auth.NewHasher(auth.DefaultParams, slots, 32, 3*time.Second)
+	hasher, err := auth.NewHasher(auth.DefaultParams, slots, 200, 10*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("password hasher: %w", err)
 	}
@@ -205,9 +222,24 @@ func newAccounts(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*auth
 	limits.LoginPairPerMinute = cfg.LoginPerMinute
 	limits.LoginAddrPerMinute = cfg.LoginAddrPerMinute
 	limits.RegisterPerHour = cfg.RegisterPerHour
+	limits.RegisterBurst = cfg.RegisterBurst
 	return auth.NewService(auth.Options{
 		Store: store.New(pool), Hasher: hasher, Policy: auth.DefaultSessionPolicy, Limits: limits, Log: log,
+		DeviceKey:          deviceKey(cfg.AnswerKey),
+		RegistrationClosed: cfg.RegistrationClosed,
+		RegistrationCode:   cfg.RegistrationCode,
 	}), nil
+}
+
+// deviceKey derives the key of the device tokens from the answer key, so that
+// they outlive a restart. Without an answer key the service makes its own.
+func deviceKey(answers []byte) []byte {
+	if len(answers) == 0 {
+		return nil
+	}
+	m := hmac.New(sha256.New, answers)
+	m.Write([]byte("bt-device-v1"))
+	return m.Sum(nil)
 }
 
 func healthcheck(addr string) error {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Config holds everything the process needs to start.
@@ -37,6 +38,11 @@ type Config struct {
 	LoginPerMinute     int // per address and name
 	LoginAddrPerMinute int // per address
 	RegisterPerHour    int // per address
+	RegisterBurst      int // accounts one address may make at once
+	// RegistrationClosed stops the sign-up page; RegistrationCode, when set, is
+	// asked from everybody who signs up.
+	RegistrationClosed bool
+	RegistrationCode   string
 	// OrphanCleanup is what the daily sweep of the file storage does with files
 	// that have no record: "report" (the default) only logs them, "delete"
 	// removes them after the waiting period, "off" does not run.
@@ -88,14 +94,26 @@ func Load(getenv func(string) string) (Config, error) {
 		def, min, max int
 	}{
 		{"BLACKTRAIL_LOGIN_PER_MINUTE", &c.LoginPerMinute, 10, 1, 1000},
-		{"BLACKTRAIL_LOGIN_ADDR_PER_MINUTE", &c.LoginAddrPerMinute, 60, 1, 10000},
-		{"BLACKTRAIL_REGISTER_PER_HOUR", &c.RegisterPerHour, 60, 1, 100000},
+		{"BLACKTRAIL_LOGIN_ADDR_PER_MINUTE", &c.LoginAddrPerMinute, 120, 1, 10000},
+		{"BLACKTRAIL_REGISTER_PER_HOUR", &c.RegisterPerHour, 120, 1, 100000},
+		{"BLACKTRAIL_REGISTER_BURST", &c.RegisterBurst, 100, 1, 10000},
 		// Each check holds 46 MiB and the container has 512 MiB: more than four at once would risk running out.
 		{"BLACKTRAIL_HASH_CONCURRENCY", &c.HashConcurrency, 0, 0, 4},
 	} {
 		if *n.dst, err = number(getenv(n.name), n.def, n.min, n.max); err != nil {
 			return Config{}, fmt.Errorf("%s: %w", n.name, err)
 		}
+	}
+	switch mode := getenv("BLACKTRAIL_REGISTRATION"); mode {
+	case "", "open":
+	case "closed":
+		c.RegistrationClosed = true
+	default:
+		return Config{}, errors.New(`BLACKTRAIL_REGISTRATION: must be "open" or "closed"`)
+	}
+	c.RegistrationCode = strings.TrimSpace(getenv("BLACKTRAIL_REGISTRATION_CODE"))
+	if n := utf8.RuneCountInString(c.RegistrationCode); n != 0 && (n < 6 || n > 64) {
+		return Config{}, errors.New("BLACKTRAIL_REGISTRATION_CODE: must be from 6 to 64 characters")
 	}
 	switch mode := getenv("BLACKTRAIL_ORPHAN_CLEANUP"); mode {
 	case "", "report":
