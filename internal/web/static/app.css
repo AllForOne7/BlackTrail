@@ -20,14 +20,6 @@
   --text:#e9ebf1; --muted:#a6aec0; --accent:#ff8a4c; --on-accent:#1a0d05; --defence:#5cc8ee;
   --ok:#62d394; --warn:#e9c46a; --err:#ff7b8f; --easy:#4fd1b5; --medium:#e9c46a; --hard:#bda4ff;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) {
-    color-scheme: dark;
-    --bg:#0d0f14; --s1:#141821; --s2:#1b2030; --sunk:#090b0f; --line:#283041; --edge:#6d768b;
-    --text:#e9ebf1; --muted:#a6aec0; --accent:#ff8a4c; --on-accent:#1a0d05; --defence:#5cc8ee;
-    --ok:#62d394; --warn:#e9c46a; --err:#ff7b8f; --easy:#4fd1b5; --medium:#e9c46a; --hard:#bda4ff;
-  }
-}
 /* ---------- base ---------- */
 *,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
 [hidden] { display:none !important }
@@ -258,6 +250,22 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .quest-answers .alert-ok { background:color-mix(in srgb, var(--ok) 16%, var(--s1)); border-color:var(--ok) }
 .quest-answers .alert-err { background:color-mix(in srgb, var(--err) 14%, var(--s1)); border-color:var(--err) }
 .quest-answers .alert-warn { background:color-mix(in srgb, var(--warn) 14%, var(--s1)); border-color:var(--warn) }
+/* a hint is a lamp under the files; the opened ones are read below them */
+.quest-card .quest-hints { margin-top:var(--sp-3) }
+.quest-bulb { width:52px; min-height:52px }
+.quest-bulb .ico { width:26px; height:26px }
+.quest-bulb:hover { color:var(--accent); border-color:var(--accent) }
+/* the neighbouring tasks: under the card, or beside it where there is room */
+.quest-navs { display:flex; justify-content:space-between; gap:var(--sp-3) }
+.quest-nav { display:inline-flex; align-items:center; justify-content:center; width:52px; height:52px; border:1px solid var(--line); border-radius:50%; background:var(--s1); color:var(--muted) }
+.quest-nav:hover { color:var(--accent); border-color:var(--accent) }
+.quest-nav .ico { width:28px; height:28px }
+.quest-nav-next { margin-left:auto }
+@media (min-width:940px) {
+  .quest-nav { position:fixed; top:50%; margin-top:-26px }
+  .quest-nav-prev { left:calc(50% - 450px) }
+  .quest-nav-next { right:calc(50% - 450px); margin-left:0 }
+}
 
 /* ---------- public pages ---------- */
 .public-top { display:flex; align-items:center; gap:var(--sp-4); max-width:1200px; margin:0 auto; padding:var(--sp-4) clamp(16px, 4vw, 40px) }

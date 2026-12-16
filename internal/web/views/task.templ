@@ -2,6 +2,9 @@ package views
 
 import "strconv"
 
+// LinkView is a neighbouring task.
+type LinkView struct{ Slug, Title string }
+
 // QuestionView is one question with the state of the visitor.
 type QuestionView struct {
 	ID      int64
@@ -59,6 +62,7 @@ type TaskView struct {
 	Hints                    []HintView
 	HintCount                int
 	NextHint                 int64
+	Prev, Next               *LinkView
 	Articles                 []ArticleLink
 	Files                    []FileLink
 	// Preview is set on the page "as a student" in the editor: nothing on it is sent anywhere.
@@ -120,6 +124,7 @@ func verdictMark(kind string) string {
 
 // Task is the page of one task: one centred card that reads from top to bottom,
 // the condition first, then what to take with you, and the answer at the end.
+// The neighbouring tasks are reached by the arrows beside the card.
 templ Task(p Page, t TaskView) {
 	@layout(p, t.Title) {
 		<section class={ "quest stack", templ.KV("track-defence", t.Track == "defence") }>
@@ -204,6 +209,22 @@ templ Task(p Page, t TaskView) {
 					}
 				}
 			</article>
+			if t.Prev != nil || t.Next != nil {
+				<nav class="quest-navs" aria-label={ p.T("task.neighbours") }>
+					if t.Prev != nil {
+						<a class="quest-nav quest-nav-prev" rel="prev" href={ templ.SafeURL("/tasks/" + t.Prev.Slug) } title={ p.Tf("task.prev", t.Prev.Title) }>
+							<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+							<span class="sr">{ p.Tf("task.prev", t.Prev.Title) }</span>
+						</a>
+					}
+					if t.Next != nil {
+						<a class="quest-nav quest-nav-next" rel="next" href={ templ.SafeURL("/tasks/" + t.Next.Slug) } title={ p.Tf("task.next", t.Next.Title) }>
+							<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+							<span class="sr">{ p.Tf("task.next", t.Next.Title) }</span>
+						</a>
+					}
+				</nav>
+			}
 		</section>
 	}
 }
@@ -316,8 +337,8 @@ func verdictRole(kind string) string {
 
 templ hintsBlock(p Page, t TaskView) {
 	if t.HintCount > 0 {
-		<section class="stack-sm" id="hints" aria-labelledby="hints-h">
-			<h2 class="label" id="hints-h">{ p.T("task.hints") }</h2>
+		<section class="quest-hints stack-sm" id="hints" aria-labelledby="hints-h">
+			<h2 class="sr" id="hints-h">{ p.T("task.hints") }</h2>
 			for _, h := range t.Hints {
 				<p class="hint-item"><strong>{ p.Tf("task.hint.n", h.Number) }.</strong> { h.Text }</p>
 			}
@@ -326,10 +347,14 @@ templ hintsBlock(p Page, t TaskView) {
 			} else if t.NextHint != 0 {
 				<form method="post" action={ templ.SafeURL(t.action() + "/hint") } data-once>
 					<input type="hidden" name="hint" value={ strconv.FormatInt(t.NextHint, 10) }/>
-					<button type="submit" class="btn" data-busy={ p.T("task.checking") }>{ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) }</button>
+					// the button holds the lamp only: the script that guards a double send
+					// rewrites the text of a button that has any
+					<button type="submit" class="btn quest-bulb" title={ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) } aria-label={ p.Tf("task.hint.open", t.HintCount-len(t.Hints)) }>
+						<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M9.5 15c-.2-1-.7-1.6-1.4-2.3a6 6 0 1 1 7.8 0c-.7.7-1.2 1.3-1.4 2.3z"></path></svg>
+					</button>
 				</form>
 			} else {
-				<p class="help">{ p.T("task.hints.all") }</p>
+				<p class="sr">{ p.T("task.hints.all") }</p>
 			}
 		</section>
 	}

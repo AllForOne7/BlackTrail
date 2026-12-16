@@ -16,7 +16,7 @@ type User struct {
 // Page is the data every page shares.
 type Page struct {
 	Lang  string // "en" or "uk"
-	Theme string // "light", "dark" or empty for the system setting
+	Theme string // "light", "dark" or empty, which is light
 	Path  string // current address, to come back after changing preferences
 	User  *User  // nil for a guest
 	// Version gives the version of a static file for its address; nil in tests.
@@ -76,16 +76,12 @@ func (p Page) OtherLang() string {
 	return "uk"
 }
 
-// NextTheme is the theme the switch offers: system, then light, then dark.
+// NextTheme is the theme the switch offers: the other one of the two.
 func (p Page) NextTheme() string {
-	switch p.Theme {
-	case "":
+	if p.Theme == "dark" {
 		return "light"
-	case "light":
-		return "dark"
-	default:
-		return "system"
 	}
+	return "dark"
 }
 
 // Texts are the interface strings by language and key.
@@ -96,7 +92,6 @@ var Texts = map[string]map[string]string{
 		"lang.switch":             "English",
 		"theme.light":             "Світла тема",
 		"theme.dark":              "Темна тема",
-		"theme.system":            "Тема системи",
 		"home.title":              "Навчальна CTF-платформа",
 		"home.eyebrow":            "Практична кібербезпека",
 		"home.heading":            "Пройдіть тропу від першого запиту до знайденої вразливості",
@@ -125,7 +120,7 @@ var Texts = map[string]map[string]string{
 		"auth.required.password":  "Введіть пароль",
 		"settings.lang":           "Мова інтерфейсу",
 		"settings.theme":          "Тема",
-		"settings.auto":           "Як у браузері чи системі",
+		"settings.auto":           "Як у браузері",
 		"settings.about":          "Про себе",
 		"settings.about.help":     "До 300 символів. Це побачать усі на вашому публічному профілі.",
 		"settings.save":           "Зберегти",
@@ -199,7 +194,6 @@ var Texts = map[string]map[string]string{
 		"lang.switch":             "Українська",
 		"theme.light":             "Light theme",
 		"theme.dark":              "Dark theme",
-		"theme.system":            "System theme",
 		"home.title":              "Learning CTF platform",
 		"home.eyebrow":            "Hands-on cyber security",
 		"home.heading":            "Walk the trail from your first request to a found vulnerability",
@@ -228,7 +222,7 @@ var Texts = map[string]map[string]string{
 		"auth.required.password":  "Enter the password",
 		"settings.lang":           "Interface language",
 		"settings.theme":          "Theme",
-		"settings.auto":           "Follow the browser or system",
+		"settings.auto":           "Follow the browser",
 		"settings.about":          "About you",
 		"settings.about.help":     "Up to 300 characters. Everyone sees it on your public profile.",
 		"settings.save":           "Save",

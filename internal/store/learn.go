@@ -78,6 +78,24 @@ func (s *Store) RevealedHints(ctx context.Context, userID, taskID int64) ([]int6
 	return ids, nil
 }
 
+func (s *Store) Neighbours(ctx context.Context, t learn.Task) (prev, next *learn.Link, err error) {
+	p, err := s.q.PreviousTask(ctx, dbq.PreviousTaskParams{TopicID: pgInt(t.TopicID), Position: int32(t.Position), ID: t.ID})
+	switch {
+	case err == nil:
+		prev = &learn.Link{Slug: p.Slug, Title: learn.Text{EN: p.TitleEn, UK: p.TitleUk}}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, nil, fmt.Errorf("finding the previous task: %w", err)
+	}
+	n, err := s.q.NextTask(ctx, dbq.NextTaskParams{TopicID: pgInt(t.TopicID), Position: int32(t.Position), ID: t.ID})
+	switch {
+	case err == nil:
+		next = &learn.Link{Slug: n.Slug, Title: learn.Text{EN: n.TitleEn, UK: n.TitleUk}}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, nil, fmt.Errorf("finding the next task: %w", err)
+	}
+	return prev, next, nil
+}
+
 func (s *Store) QuestionForCheck(ctx context.Context, questionID int64) (learn.Check, error) {
 	r, err := s.q.QuestionForCheck(ctx, questionID)
 	if errors.Is(err, pgx.ErrNoRows) {

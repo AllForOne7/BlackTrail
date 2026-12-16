@@ -50,6 +50,7 @@ func (f *fakeStore) Solves(context.Context, int64, int64) ([]Solved, error) {
 	}
 	return out, nil
 }
+func (f *fakeStore) Neighbours(context.Context, Task) (*Link, *Link, error) { return nil, nil, nil }
 func (f *fakeStore) RevealedHints(context.Context, int64, int64) ([]int64, error) {
 	var out []int64
 	for id := range f.revealed {

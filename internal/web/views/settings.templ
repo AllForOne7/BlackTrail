@@ -9,6 +9,14 @@ type SettingsForm struct {
 	CanDelete          bool // the deletion of one's own account is wired
 }
 
+// shownTheme is the theme the list has selected: light until dark is chosen.
+func (f SettingsForm) shownTheme() string {
+	if f.Theme == "dark" {
+		return "dark"
+	}
+	return "light"
+}
+
 // PasswordForm is what the password page shows.
 type PasswordForm struct {
 	Errors       map[string]string
@@ -38,9 +46,8 @@ templ Settings(p Page, f SettingsForm) {
 				<div class="field">
 					<label for="theme">{ p.T("settings.theme") }</label>
 					<select class="input" id="theme" name="theme">
-						@option("", p.T("settings.auto"), f.Theme)
-						@option("light", p.T("theme.light"), f.Theme)
-						@option("dark", p.T("theme.dark"), f.Theme)
+						@option("light", p.T("theme.light"), f.shownTheme())
+						@option("dark", p.T("theme.dark"), f.shownTheme())
 					</select>
 					if f.Errors["theme"] != "" {
 						<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["theme"]) }</p>

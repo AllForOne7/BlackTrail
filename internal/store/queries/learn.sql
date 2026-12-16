@@ -34,6 +34,22 @@ FROM hint_reveals r
 JOIN hints h ON h.id = r.hint_id
 WHERE r.user_id = @user_id AND h.task_id = @task_id;
 
+-- name: PreviousTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = @topic_id AND status = 'published'
+  AND (position < @position OR (position = @position AND id < @id))
+ORDER BY position DESC, id DESC
+LIMIT 1;
+
+-- name: NextTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = @topic_id AND status = 'published'
+  AND (position > @position OR (position = @position AND id > @id))
+ORDER BY position, id
+LIMIT 1;
+
 -- name: QuestionForCheck :one
 SELECT q.id, q.task_id, q.answer_mac, t.slug AS task_slug
 FROM questions q

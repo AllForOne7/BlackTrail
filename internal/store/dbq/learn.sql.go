@@ -283,6 +283,62 @@ func (q *Queries) InsertSolve(ctx context.Context, arg InsertSolveParams) (int32
 	return points, err
 }
 
+const nextTask = `-- name: NextTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = $1 AND status = 'published'
+  AND (position > $2 OR (position = $2 AND id > $3))
+ORDER BY position, id
+LIMIT 1
+`
+
+type NextTaskParams struct {
+	TopicID  pgtype.Int8
+	Position int32
+	ID       int64
+}
+
+type NextTaskRow struct {
+	Slug    string
+	TitleEn string
+	TitleUk string
+}
+
+func (q *Queries) NextTask(ctx context.Context, arg NextTaskParams) (NextTaskRow, error) {
+	row := q.db.QueryRow(ctx, nextTask, arg.TopicID, arg.Position, arg.ID)
+	var i NextTaskRow
+	err := row.Scan(&i.Slug, &i.TitleEn, &i.TitleUk)
+	return i, err
+}
+
+const previousTask = `-- name: PreviousTask :one
+SELECT slug, title_en, title_uk
+FROM tasks
+WHERE topic_id = $1 AND status = 'published'
+  AND (position < $2 OR (position = $2 AND id < $3))
+ORDER BY position DESC, id DESC
+LIMIT 1
+`
+
+type PreviousTaskParams struct {
+	TopicID  pgtype.Int8
+	Position int32
+	ID       int64
+}
+
+type PreviousTaskRow struct {
+	Slug    string
+	TitleEn string
+	TitleUk string
+}
+
+func (q *Queries) PreviousTask(ctx context.Context, arg PreviousTaskParams) (PreviousTaskRow, error) {
+	row := q.db.QueryRow(ctx, previousTask, arg.TopicID, arg.Position, arg.ID)
+	var i PreviousTaskRow
+	err := row.Scan(&i.Slug, &i.TitleEn, &i.TitleUk)
+	return i, err
+}
+
 const publishedArticle = `-- name: PublishedArticle :one
 SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk,
        COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,

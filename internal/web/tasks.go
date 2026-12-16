@@ -101,6 +101,13 @@ func taskView(p views.Page, pg learn.Page, v *learn.Verdict) views.TaskView {
 	for _, h := range pg.Opened {
 		out.Hints = append(out.Hints, views.HintView{Number: h.Number, Text: pick(h.Text)})
 	}
+	link := func(l *learn.Link) *views.LinkView {
+		if l == nil {
+			return nil
+		}
+		return &views.LinkView{Slug: l.Slug, Title: pick(l.Title)}
+	}
+	out.Prev, out.Next = link(pg.Prev), link(pg.Next)
 	out.Fallback = fallback
 	return out
 }
