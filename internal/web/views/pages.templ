@@ -32,6 +32,12 @@ templ layout(p Page, title string) {
 						}
 					>{ p.T("nav.tasks") }</a>
 					<a
+						href="/articles"
+						if onPage(p.Path, "/articles") {
+							aria-current="page"
+						}
+					>{ p.T("nav.articles") }</a>
+					<a
 						href="/leaderboard"
 						if onPage(p.Path, "/leaderboard") {
 							aria-current="page"
@@ -42,7 +48,7 @@ templ layout(p Page, title string) {
 				<form method="post" action="/preferences" class="row">
 					<input type="hidden" name="next" value={ p.Path }/>
 					<button class="btn btn-sm btn-ghost" type="submit" name="lang" value={ p.OtherLang() } lang={ p.OtherLang() }>{ p.T("lang.switch") }</button>
-					<button class="btn btn-sm btn-ghost" type="submit" name="theme" value={ p.NextTheme() }>{ p.T("theme." + p.NextTheme()) }</button>
+					@themeButton(p, "btn btn-sm btn-ghost theme-btn")
 				</form>
 				if p.User != nil {
 					<a class="btn btn-sm btn-ghost account" href="/me" title={ p.T("nav.account") }>{ p.User.Handle }</a>

@@ -14,6 +14,7 @@ import (
 
 	"github.com/AllForOne7/BlackTrail/internal/editor"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -76,7 +77,7 @@ func flashKey(r *http.Request) string {
 
 func pickText(p views.Page, t learn.Text) (string, bool) { return t.Pick(p.Lang) }
 
-func stamp(t time.Time) string { return t.Format("02.01.2006 15:04") }
+func stamp(t time.Time) string { return t.In(localtime.Zone).Format("02.01.2006 15:04") }
 
 func version(t time.Time) string { return strconv.FormatInt(t.UnixMicro(), 10) }
 
@@ -413,6 +414,14 @@ func (s *server) showTaskForm(w http.ResponseWriter, r *http.Request, status int
 	if err != nil {
 		s.adminFail(w, r, "preparing the task form", err)
 		return
+	}
+	if a := studyActor(r); s.Study != nil && t.ID != 0 && a.Role == "admin" {
+		solves, err := s.Study.TaskSolves(r.Context(), a, t.ID)
+		if err != nil {
+			s.adminFail(w, r, "listing who solved a task", err)
+			return
+		}
+		f.ShowSolves, f.Solves = true, solveRows(p, solves, true)
 	}
 	if mod != nil {
 		mod(&f)

@@ -82,11 +82,21 @@ SELECT expect_error('delete a solved task', $q$DELETE FROM tasks WHERE slug = 'b
 SELECT expect_error('delete a solved question', $q$DELETE FROM questions WHERE points = 40$q$);
 SELECT expect_error('delete a topic with tasks', $q$DELETE FROM topics$q$);
 
+-- Reading and tests (migration 00005).
+INSERT INTO articles (slug, title_en) VALUES ('read-art', 'Read');
+INSERT INTO article_reads (user_id, article_id) SELECT u.id, a.id FROM users u, articles a WHERE u.handle = 'quitter' AND a.slug = 'read-art';
+INSERT INTO quiz_attempts (user_id, article_id, correct, total) SELECT u.id, a.id, 4, 6 FROM users u, articles a WHERE u.handle = 'quitter' AND a.slug = 'read-art';
+SELECT expect_error('second read row of one article',
+    $q$INSERT INTO article_reads (user_id, article_id) SELECT user_id, article_id FROM article_reads$q$);
+SELECT expect_error('more right answers than questions', $q$UPDATE quiz_attempts SET correct = 7$q$);
+SELECT expect_error('delete an article with results', $q$DELETE FROM articles WHERE slug = 'read-art'$q$);
+
 DELETE FROM users WHERE handle = 'quitter';
 SELECT expect('deleting a user removes the personal rows', NOT EXISTS (
     SELECT 1 FROM users u RIGHT JOIN (
         SELECT user_id FROM solves UNION ALL SELECT user_id FROM attempts
-        UNION ALL SELECT user_id FROM hint_reveals UNION ALL SELECT user_id FROM sessions) x ON x.user_id = u.id
+        UNION ALL SELECT user_id FROM hint_reveals UNION ALL SELECT user_id FROM sessions
+        UNION ALL SELECT user_id FROM article_reads UNION ALL SELECT user_id FROM quiz_attempts) x ON x.user_id = u.id
     WHERE u.id IS NULL) AND NOT EXISTS (SELECT 1 FROM sessions) AND NOT EXISTS (SELECT 1 FROM attempts));
 SELECT expect('the journal keeps the name', (SELECT actor_id IS NULL AND actor_handle = 'quitter' FROM audit_log));
 

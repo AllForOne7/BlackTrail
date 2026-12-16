@@ -93,7 +93,7 @@ func (s *server) adminAttempts(w http.ResponseWriter, r *http.Request) {
 		v.Rows = append(v.Rows, views.AttemptsRow{
 			Number: row.Number, Prompt: shorten(textOf(p, row.Prompt), 80), Task: shorten(title, 60),
 			TaskURL:  "/admin/tasks/" + strconv.FormatInt(row.TaskID, 10),
-			Attempts: row.Attempts, Users: row.Users, Per: per, Solves: row.Solves, Last: stamp(row.Last.UTC()),
+			Attempts: row.Attempts, Users: row.Users, Per: per, Solves: row.Solves, Last: stamp(row.Last),
 		})
 	}
 	most := 0

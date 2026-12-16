@@ -25,6 +25,8 @@ type Article struct {
 	UpdatedAt time.Time
 	WordsEn   int32
 	WordsUk   int32
+	QuizEn    string
+	QuizUk    string
 }
 
 type ArticleImage struct {
@@ -36,6 +38,13 @@ type ArticleImage struct {
 	CreatedAt   time.Time
 	UploadedBy  pgtype.Int8
 	Name        string
+}
+
+type ArticleRead struct {
+	UserID    int64
+	ArticleID int64
+	FirstAt   time.Time
+	LastAt    time.Time
 }
 
 type Attempt struct {
@@ -82,6 +91,16 @@ type Question struct {
 	ArchivedAt   *time.Time
 	CreatedAt    time.Time
 	AnswerSealed []byte
+}
+
+type QuizAttempt struct {
+	ID        int64
+	UserID    int64
+	ArticleID int64
+	Correct   int16
+	Total     int16
+	Wrong     []int16
+	CreatedAt time.Time
 }
 
 type Session struct {

@@ -122,6 +122,15 @@ type Store interface {
 	TaskArticles(ctx context.Context, taskID int64) ([]Article, error)
 	PublishedArticle(ctx context.Context, slug string) (Article, error)
 	ArticleTaskSlugs(ctx context.Context, articleID int64) ([]string, error)
+	// MarkArticleOpened remembers that the person has opened the article.
+	MarkArticleOpened(ctx context.Context, userID, articleID int64, at time.Time) error
+	// QuizRecord returns what the person has done with the test of an article;
+	// Attempts is 0 when they have not handed it in.
+	QuizRecord(ctx context.Context, userID, articleID int64) (QuizRecord, error)
+	AddQuizScore(ctx context.Context, score QuizScore) error
+	// ArticleList returns every published article, in the order of its topic,
+	// with what the person has done with it (nothing for userID 0).
+	ArticleList(ctx context.Context, userID int64) ([]ListedArticle, error)
 	// Topics returns every published topic, in the order of its track, without tasks.
 	Topics(ctx context.Context) ([]Topic, error)
 	// TopicArticles returns the published articles of published topics, in order.
@@ -158,6 +167,7 @@ type Service struct {
 	// guessing cannot move on to another question.
 	perQuestion *ratelimit.Limiter
 	perUser     *ratelimit.Limiter
+	quizzes     *ratelimit.Limiter // tests handed in, per person
 }
 
 // NewService returns a Service. It panics without a usable key: a server that
@@ -174,6 +184,7 @@ func NewService(o Options) *Service {
 		store: o.Store, key: o.Key, now: now,
 		perQuestion: ratelimit.New(10, 10, time.Minute, 100_000, now),
 		perUser:     ratelimit.New(30, 30, time.Minute, 100_000, now),
+		quizzes:     ratelimit.New(20, 20, time.Minute, 100_000, now),
 	}
 }
 

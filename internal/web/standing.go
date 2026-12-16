@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -89,7 +90,7 @@ func profileView(p views.Page, pr learn.Profile, own bool) views.ProfileView {
 		fb = fb || f
 		return text
 	}
-	v := views.ProfileView{Handle: pr.Handle, About: pr.About, Joined: pr.Joined.UTC().Format("2006-01-02"),
+	v := views.ProfileView{Handle: pr.Handle, About: pr.About, Joined: pr.Joined.In(localtime.Zone).Format("2006-01-02"),
 		Points: pr.Points, Solves: pr.Solves, Rank: pr.Rank, Own: own}
 	for _, t := range pr.Tracks {
 		v.Tracks = append(v.Tracks, views.TrackBar{Track: t.Track, Done: t.Done, Total: t.Total,
@@ -100,7 +101,7 @@ func profileView(p views.Page, pr learn.Profile, own bool) views.ProfileView {
 	}
 	for _, r := range pr.Recent {
 		v.Recent = append(v.Recent, views.RecentLine{Slug: r.Slug, Track: r.Track, Title: pick(r.Title),
-			Points: r.Points, Date: r.At.UTC().Format("2006-01-02")})
+			Points: r.Points, Date: r.At.In(localtime.Zone).Format("2006-01-02")})
 	}
 	v.Fallback = fb
 	return v

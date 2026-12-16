@@ -151,6 +151,10 @@ func (s *server) adminArticlePreview(w http.ResponseWriter, r *http.Request) {
 		v.Tasks = append(v.Tasks, views.CatalogItem{URL: "/admin/tasks/" + strconv.FormatInt(t.ID, 10), Title: title, Difficulty: 1})
 	}
 	v.Fallback = fallback
+	quizText, quizFallback := art.Quiz.Pick(p.Lang)
+	if questions, err := learn.ParseQuiz(quizText); err == nil {
+		v.Quiz = quizView(learn.ArticlePage{Quiz: questions, QuizFallback: quizFallback})
+	}
 	v.Preview = &views.PreviewInfo{EditURL: "/admin/articles/" + n, Status: art.Status}
 	s.previewHeaders(w)
 	s.render(w, r, http.StatusOK, views.Article(p, v))

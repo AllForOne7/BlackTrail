@@ -10,6 +10,7 @@ import (
 
 	"github.com/AllForOne7/BlackTrail/internal/attempts"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 )
 
 type fakeStats struct {
@@ -62,7 +63,7 @@ func TestAttemptsPageAccessAndContent(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	f := fs.filter
-	if f.TaskID != 5 || f.User != "olena" || f.Sort != "users" || f.Page != 2 || !f.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || !f.To.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) {
+	if f.TaskID != 5 || f.User != "olena" || f.Sort != "users" || f.Page != 2 || !f.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, localtime.Zone)) || !f.To.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, localtime.Zone)) {
 		t.Errorf("filter: %+v", f)
 	}
 	body := w.Body.String()

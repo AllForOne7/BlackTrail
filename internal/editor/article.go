@@ -34,8 +34,9 @@ type Article struct {
 	AuthorHandle string
 	Title        learn.Text
 	Body         learn.Text
-	Tasks        []TaskRef // the tasks that ask to read it first
-	Images       []Image   // pictures of the article; they block deleting it
+	Quiz         learn.Text // the test, see learn.ParseQuiz
+	Tasks        []TaskRef  // the tasks that ask to read it first
+	Images       []Image    // pictures of the article; they block deleting it
 	UpdatedAt    time.Time
 	CreatedAt    time.Time
 }
@@ -141,7 +142,7 @@ func (s *Service) SaveArticle(ctx context.Context, a Actor, art Article, expecte
 		return Article{}, ErrNotFound
 	}
 
-	art.Title, art.Body = clean(art.Title), clean(art.Body)
+	art.Title, art.Body, art.Quiz = clean(art.Title), clean(art.Body), clean(art.Quiz)
 	art.Slug = strings.TrimSpace(art.Slug)
 	if art.ID == 0 {
 		art.AuthorID, art.Status = a.ID, Draft
@@ -201,6 +202,9 @@ func (s *Service) changeArticleStatus(ctx context.Context, a Actor, old Article,
 	}
 }
 
+// maxQuizRunes is the limit of the column.
+const maxQuizRunes = 20000
+
 func validateArticle(t Article, topics []Topic, tasks []TaskRef, old Article) Problems {
 	p := Problems{}
 	publish := t.Status == Published
@@ -227,6 +231,17 @@ func validateArticle(t Article, topics []Topic, tasks []TaskRef, old Article) Pr
 		p["body"] = "ed.err.long"
 	case publish && empty(t.Body):
 		p["body"] = "ed.err.abody"
+	}
+	uk, errUK := learn.ParseQuiz(t.Quiz.UK)
+	en, errEN := learn.ParseQuiz(t.Quiz.EN)
+	switch {
+	case tooLong(t.Quiz, maxQuizRunes):
+		p["quiz"] = "ed.err.long"
+	// A draft may hold a test that is not finished.
+	case publish && (errUK != nil || errEN != nil):
+		p["quiz"] = "ed.err.quiz"
+	case publish && len(uk) > 0 && len(en) > 0 && !learn.SameShape(uk, en):
+		p["quiz"] = "ed.err.quizshape"
 	}
 	if len(t.Tasks) > MaxLinks {
 		p["links"] = "ed.err.manylinks"

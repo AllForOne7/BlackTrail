@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 )
 
 // Retention is how long a wrong answer is kept. Older rows are deleted by the
@@ -145,8 +146,8 @@ func scope(a Actor) (owner int64, admin bool, err error) {
 }
 
 func day(t time.Time) time.Time {
-	t = t.UTC()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	t = t.In(localtime.Zone)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, localtime.Zone)
 }
 
 // Period fixes a period that the person asked for: by default the last 30
@@ -163,7 +164,7 @@ func Period(now, from, to time.Time) (time.Time, time.Time) {
 	if to.Before(from) {
 		from, to = to, from
 	}
-	oldest := today.Add(-Retention)
+	oldest := today.AddDate(0, 0, -int(Retention.Hours()/24))
 	if from.Before(oldest) {
 		from = oldest
 	}
@@ -247,13 +248,13 @@ func (s *Service) Report(ctx context.Context, a Actor, f Filter) (Report, error)
 
 // fillDays gives every day of the period a point, with zeros where nothing happened.
 func fillDays(from, to time.Time, got []Day) []Day {
-	byDay := map[time.Time]Day{}
+	byDay := map[string]Day{}
 	for _, d := range got {
-		byDay[day(d.Date)] = d
+		byDay[d.Date.Format(time.DateOnly)] = d // a date of the database has no zone
 	}
 	var out []Day
 	for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
-		p := byDay[d]
+		p := byDay[d.Format(time.DateOnly)]
 		p.Date = d
 		out = append(out, p)
 	}

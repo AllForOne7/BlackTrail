@@ -69,10 +69,11 @@ func loadArticle(ctx context.Context, q querier, id int64) (editor.Article, erro
 	var a editor.Article
 	err := q.QueryRow(ctx, `
 		SELECT a.id, coalesce(a.topic_id, 0), a.slug, a.status, coalesce(a.author_id, 0), coalesce(u.handle, ''),
-		       a.title_en, a.title_uk, a.body_en, a.body_uk, a.updated_at, a.created_at
+		       a.title_en, a.title_uk, a.body_en, a.body_uk, a.quiz_en, a.quiz_uk, a.updated_at, a.created_at
 		FROM articles a LEFT JOIN users u ON u.id = a.author_id WHERE a.id = $1`, id).Scan(
 		&a.ID, &a.TopicID, &a.Slug, &a.Status, &a.AuthorID, &a.AuthorHandle,
-		&a.Title.EN, &a.Title.UK, &a.Body.EN, &a.Body.UK, &a.UpdatedAt, &a.CreatedAt)
+		&a.Title.EN, &a.Title.UK, &a.Body.EN, &a.Body.UK,
+		&a.Quiz.EN, &a.Quiz.UK, &a.UpdatedAt, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, editor.ErrNotFound
 	}
@@ -147,20 +148,22 @@ func (s *EditorStore) SaveArticle(ctx context.Context, art editor.Article, expec
 		id := art.ID
 		if id == 0 {
 			err := tx.QueryRow(ctx, `
-				INSERT INTO articles (topic_id, slug, position, status, author_id, title_en, title_uk, body_en, body_uk)
+				INSERT INTO articles (topic_id, slug, position, status, author_id, title_en, title_uk, body_en, body_uk, quiz_en, quiz_uk)
 				VALUES ($1, $2, (SELECT coalesce(max(position), 0) + 1 FROM articles WHERE topic_id IS NOT DISTINCT FROM $1::bigint),
-				        $3, $4, $5, $6, $7, $8)
+				        $3, $4, $5, $6, $7, $8, $9, $10)
 				RETURNING id`,
-				nullable(art.TopicID), art.Slug, art.Status, nullable(art.AuthorID), art.Title.EN, art.Title.UK, art.Body.EN, art.Body.UK).Scan(&id)
+				nullable(art.TopicID), art.Slug, art.Status, nullable(art.AuthorID), art.Title.EN, art.Title.UK, art.Body.EN, art.Body.UK,
+				art.Quiz.EN, art.Quiz.UK).Scan(&id)
 			if err != nil {
 				return err
 			}
 		} else {
 			tag, err := tx.Exec(ctx, `
 				UPDATE articles SET topic_id = $2, slug = $3, status = $4, title_en = $5, title_uk = $6,
-				       body_en = $7, body_uk = $8, updated_at = now()
+				       body_en = $7, body_uk = $8, quiz_en = $10, quiz_uk = $11, updated_at = now()
 				WHERE id = $1 AND updated_at = $9`,
-				id, nullable(art.TopicID), art.Slug, art.Status, art.Title.EN, art.Title.UK, art.Body.EN, art.Body.UK, expected)
+				id, nullable(art.TopicID), art.Slug, art.Status, art.Title.EN, art.Title.UK, art.Body.EN, art.Body.UK, expected,
+				art.Quiz.EN, art.Quiz.UK)
 			if err != nil {
 				return err
 			}
@@ -228,7 +231,9 @@ func (s *EditorStore) SetArticleStatus(ctx context.Context, id int64, status str
 func (s *EditorStore) DeleteArticle(ctx context.Context, id int64, expected time.Time, a editor.Actor, au editor.Audit) error {
 	err := s.withTx(ctx, func(tx pgx.Tx) error {
 		var busy bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM article_images WHERE article_id = $1)`, id).Scan(&busy); err != nil {
+		// Pictures belong to the article; results of its test are the history of people.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM article_images WHERE article_id = $1)
+			OR EXISTS (SELECT 1 FROM quiz_attempts WHERE article_id = $1)`, id).Scan(&busy); err != nil {
 			return err
 		}
 		if busy {

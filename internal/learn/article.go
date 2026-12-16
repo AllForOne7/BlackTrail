@@ -51,6 +51,7 @@ type Article struct {
 	Slug       string
 	Title      Text
 	Body       Text
+	Quiz       Text   // the test as it was written, see ParseQuiz
 	TopicSlug  string // empty when the article has no published topic
 	Track      string
 	TopicTitle Text
@@ -62,6 +63,45 @@ type ArticlePage struct {
 	Minutes int
 	Tasks   []CatalogTask // with the status of the visitor
 	Guest   bool
+	// The test in the language of the page; no questions, no test.
+	Quiz         []QuizQuestion
+	QuizFallback bool
+	QuizVersion  string
+	Record       QuizRecord // of the visitor
+}
+
+// ListedArticle is an article in the list of all articles.
+type ListedArticle struct {
+	Slug       string
+	Title      Text
+	WordsEN    int
+	WordsUK    int
+	HasQuiz    bool
+	TopicSlug  string // empty when the article has no published topic
+	Track      string
+	TopicTitle Text
+	Opened     bool // by the visitor
+	Best       int  // share of right answers of the visitor's best test, -1: none
+}
+
+// Learned reports whether the visitor has passed the test of the article.
+func (a ListedArticle) Learned() bool { return a.Best >= PassPercent }
+
+// Minutes is the reading time in the language of the page.
+func (a ListedArticle) Minutes(lang string) int {
+	n, other := a.WordsUK, a.WordsEN
+	if lang == "en" {
+		n, other = other, n
+	}
+	if n == 0 {
+		n = other
+	}
+	return max(1, (n+wordsPerMinute-1)/wordsPerMinute)
+}
+
+// Articles lists the published articles.
+func (s *Service) Articles(ctx context.Context, userID int64) ([]ListedArticle, error) {
+	return s.store.ArticleList(ctx, userID)
 }
 
 // ReadingMinutes estimates the reading time of a text: at least one minute.
@@ -77,7 +117,18 @@ func (s *Service) Article(ctx context.Context, slug string, userID int64, lang s
 		return ArticlePage{}, err
 	}
 	body, _ := a.Body.Pick(lang)
-	pg := ArticlePage{Article: a, Minutes: ReadingMinutes(body), Guest: userID == 0}
+	pg := ArticlePage{Article: a, Minutes: ReadingMinutes(body), Guest: userID == 0, QuizVersion: QuizVersion(a.Quiz)}
+	pg.Quiz, pg.QuizFallback = quiz(a.Quiz, lang)
+	if userID != 0 {
+		if err := s.store.MarkArticleOpened(ctx, userID, a.ID, s.now()); err != nil {
+			return ArticlePage{}, err
+		}
+		if len(pg.Quiz) > 0 {
+			if pg.Record, err = s.store.QuizRecord(ctx, userID, a.ID); err != nil {
+				return ArticlePage{}, err
+			}
+		}
+	}
 	slugs, err := s.store.ArticleTaskSlugs(ctx, a.ID)
 	if err != nil || len(slugs) == 0 {
 		return pg, err

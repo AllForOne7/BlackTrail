@@ -323,6 +323,12 @@ templ AdminTaskFormPage(p Page, f TaskForm) {
 			<form id="file-upload" method="post" action={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(f.ID, 10) + "/files") } enctype="multipart/form-data"></form>
 			<form id="file-ops" method="post"></form>
 		}
+		if f.ShowSolves {
+			<section class="card stack-sm" id="solves">
+				<h2 class="label">{ p.T("study.sec.solvers") }</h2>
+				@solveTable(p, p.T("study.col.student"), f.Solves)
+			</section>
+		}
 	}
 }
 

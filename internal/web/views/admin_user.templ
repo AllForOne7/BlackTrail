@@ -322,6 +322,16 @@ templ AdminUserPage(p Page, v AdminUser) {
 				</div>
 			}
 		</div>
+		if v.ShowStudy {
+			<section class="card stack-sm" id="solved">
+				<h2 class="label">{ p.T("study.sec.solves") }</h2>
+				@solveTable(p, p.T("study.col.task"), v.Solved)
+			</section>
+			<section class="card stack-sm" id="reading">
+				<h2 class="label">{ p.T("study.sec.articles") }</h2>
+				@readingTable(p, v.Reading)
+			</section>
+		}
 		<section class="card stack-sm">
 			<h2 class="label">{ p.T("ed.user.sec.history") }</h2>
 			if len(v.History) == 0 {

@@ -116,6 +116,10 @@ type CheckLine struct {
 
 // TaskForm is the form of a task.
 type TaskForm struct {
+	// Who has answered in the task; for administrators only.
+	ShowSolves bool
+	Solves     []SolveRow
+
 	// TopicDraft: published, but its topic is not, so nobody sees it.
 	TopicDraft           bool
 	ID                   int64 // 0 for a new task
@@ -196,6 +200,8 @@ type ArticleForm struct {
 	Topics           []TopicChoice
 	TitleUK, TitleEN string
 	BodyUK, BodyEN   string
+	QuizUK, QuizEN   string
+	QuizProblem      string    // where the test is wrong
 	Links            []LinkRow // linked now: each is a checked box
 	Choices          []LinkRow // tasks that may be added
 	Checks           []CheckLine
@@ -261,6 +267,9 @@ type AdminUser struct {
 	Sessions, Solves, Points, Attempts int
 	Tasks, Articles                    int
 	History                            []UserEvent
+	ShowStudy                          bool
+	Solved                             []SolveRow
+	Reading                            []ReadingRow
 	Flash, Banner, Kind                string
 	RoleChoice, Confirm                string // what was typed, shown again on a refusal
 }

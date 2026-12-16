@@ -68,6 +68,7 @@ func articleView(p views.Page, pg learn.ArticlePage) views.ArticleView {
 		out.Tasks = append(out.Tasks, item)
 	}
 	out.Fallback = fallback
+	out.Quiz = quizView(pg)
 	return out
 }
 

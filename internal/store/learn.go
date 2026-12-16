@@ -132,6 +132,54 @@ func (s *Store) RevealHint(ctx context.Context, userID, hintID int64, at time.Ti
 	return nil
 }
 
+func (s *Store) MarkArticleOpened(ctx context.Context, userID, articleID int64, at time.Time) error {
+	if err := s.q.MarkArticleOpened(ctx, dbq.MarkArticleOpenedParams{UserID: userID, ArticleID: articleID, At: at}); err != nil {
+		return fmt.Errorf("remembering an opened article: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) QuizRecord(ctx context.Context, userID, articleID int64) (learn.QuizRecord, error) {
+	r, err := s.q.QuizRecord(ctx, dbq.QuizRecordParams{UserID: userID, ArticleID: articleID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return learn.QuizRecord{}, nil
+	}
+	if err != nil {
+		return learn.QuizRecord{}, fmt.Errorf("reading the results of a test: %w", err)
+	}
+	return learn.QuizRecord{Correct: int(r.Correct), Total: int(r.Total), Attempts: int(r.Attempts)}, nil
+}
+
+func (s *Store) AddQuizScore(ctx context.Context, sc learn.QuizScore) error {
+	wrong := make([]int16, len(sc.Wrong)) // never nil: the column is NOT NULL
+	for i, n := range sc.Wrong {
+		wrong[i] = int16(n)
+	}
+	err := s.q.AddQuizAttempt(ctx, dbq.AddQuizAttemptParams{
+		UserID: sc.UserID, ArticleID: sc.ArticleID, Correct: int16(sc.Correct), Total: int16(sc.Total), Wrong: wrong, CreatedAt: sc.At,
+	})
+	if err != nil {
+		return fmt.Errorf("keeping the result of a test: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ArticleList(ctx context.Context, userID int64) ([]learn.ListedArticle, error) {
+	rows, err := s.q.ArticleList(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing articles: %w", err)
+	}
+	out := make([]learn.ListedArticle, len(rows))
+	for i, r := range rows {
+		out[i] = learn.ListedArticle{
+			Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, WordsEN: int(r.WordsEn), WordsUK: int(r.WordsUk),
+			HasQuiz: r.HasQuiz, TopicSlug: r.TopicSlug, Track: r.Track,
+			TopicTitle: learn.Text{EN: r.TopicTitleEn, UK: r.TopicTitleUk}, Opened: r.Opened, Best: int(r.BestPercent),
+		}
+	}
+	return out, nil
+}
+
 func pgInt(v int64) pgtype.Int8 { return pgtype.Int8{Int64: v, Valid: true} }
 
 func (s *Store) Catalog(ctx context.Context, userID int64) ([]learn.CatalogTask, error) {
@@ -207,6 +255,7 @@ func (s *Store) PublishedArticle(ctx context.Context, slug string) (learn.Articl
 	}
 	return learn.Article{
 		ID: r.ID, Slug: r.Slug, Title: learn.Text{EN: r.TitleEn, UK: r.TitleUk}, Body: learn.Text{EN: r.BodyEn, UK: r.BodyUk},
+		Quiz:      learn.Text{EN: r.QuizEn, UK: r.QuizUk},
 		TopicSlug: r.TopicSlug, Track: r.Track, TopicTitle: learn.Text{EN: r.TopicTitleEn, UK: r.TopicTitleUk},
 	}, nil
 }

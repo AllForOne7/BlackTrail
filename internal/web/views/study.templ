@@ -1,0 +1,353 @@
+package views
+
+import "strconv"
+
+// ArticlesView is the list of all articles.
+type ArticlesView struct {
+	Groups []ArticleGroup
+	Guest  bool
+}
+
+// ArticleGroup is the articles of one topic; Title is empty for those without.
+type ArticleGroup struct {
+	Key, Title, Track string
+	Items             []ArticleCard
+}
+
+// ArticleCard is a line of the list with what the visitor has done.
+type ArticleCard struct {
+	Slug, Title               string
+	Minutes                   int
+	HasQuiz, Opened, Learned  bool
+	Best                      int // percent of the best test, -1: none
+	Fallback                  bool
+}
+
+// QuizView is the test at the end of an article.
+type QuizView struct {
+	Version               string
+	Items                 []QuizItem
+	Fallback              bool
+	PassPercent           int
+	Attempts              int
+	BestCorrect, BestTotal int
+	Learned               bool
+	// Set after the test was handed in.
+	Marked, Passed bool
+	Correct, Total int
+	Problem        string // key of a text
+}
+
+// QuizItem is one question. State is "", "right" or "wrong".
+type QuizItem struct {
+	Number       int
+	Prompt, Note string
+	Options      []QuizOption
+	State        string
+}
+
+// QuizOption is one answer to choose.
+type QuizOption struct {
+	Text    string
+	Checked bool
+}
+
+// SolveRow is a line of "who solved what": a person or a task.
+type SolveRow struct {
+	Name, URL, Role string
+	Done            string
+	Complete        bool
+	Points          int
+	At              string
+}
+
+// ReadingRow is what one person did with one article.
+type ReadingRow struct {
+	Title, URL         string
+	State, Class       string
+	Opened, Last       string
+	Attempts           int
+	First, Best, Wrong string
+}
+
+// StudyColumn is an article of the table of the class.
+type StudyColumn struct{ Title, URL string }
+
+// StudyCell is what one student did with one article.
+type StudyCell struct{ Label, Text, Class, Note string }
+
+// StudyRow is one student.
+type StudyRow struct {
+	Handle, URL    string
+	Cells          []StudyCell
+	Learned, Total int
+}
+
+// AdminStudy is the table of the class.
+type AdminStudy struct {
+	Articles    []StudyColumn
+	Rows        []StudyRow
+	PassPercent int
+}
+
+// Articles lists the published articles by topic.
+templ Articles(p Page, v ArticlesView) {
+	@layout(p, p.T("articles.title")) {
+		<section class="stack-lg">
+			<div>
+				<h1>{ p.T("articles.title") }</h1>
+				<p class="muted">{ p.T("articles.lead") }</p>
+			</div>
+			if len(v.Groups) == 0 {
+				<div class="empty">
+					<p>{ p.T("articles.none") }</p>
+				</div>
+			}
+			for _, g := range v.Groups {
+				<section class={ "card stack-sm", templ.KV("track-defence", g.Track == "defence") }>
+					if g.Title != "" {
+						<h2 class="label">{ g.Title }</h2>
+					}
+					<ul class="items">
+						for _, a := range g.Items {
+							<li>
+								<span class="grow">
+									<a class="title" href={ templ.SafeURL("/articles/" + a.Slug) }>{ a.Title }</a>
+									if a.Fallback {
+										<span class="muted" title={ p.T("task.fallback.short") }>†</span>
+									}
+									<br/>
+									<span class="xs muted">
+										{ p.Tf("article.minutes", a.Minutes) }
+										if a.HasQuiz {
+											· { p.T("articles.quiz") }
+										}
+									</span>
+								</span>
+								if a.Learned {
+									<span class="chip chip-ok">✓ { p.T("articles.learned") }</span>
+								} else if a.Best >= 0 {
+									<span class="chip chip-warn">{ p.Tf("articles.best", a.Best) }</span>
+								} else if a.Opened {
+									<span class="chip">{ p.T("study.opened") }</span>
+								}
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</section>
+	}
+}
+
+// quizCard is the test under an article. Guests are asked to sign in; on the
+// preview of the editor nothing can be handed in.
+templ quizCard(p Page, a ArticleView) {
+	<section class="card stack quiz" id="quiz">
+		<div>
+			<h2>{ p.T("quiz.title") }</h2>
+			<p class="muted small">{ p.Tf("quiz.lead", a.Quiz.PassPercent) }</p>
+		</div>
+		if a.Quiz.Fallback {
+			<p class="help">† { p.T("task.fallback") }</p>
+		}
+		if a.Guest && a.Preview == nil {
+			<p><a class="btn btn-primary" href={ templ.SafeURL(withNext("/login", p.Path)) }>{ p.T("quiz.login") }</a></p>
+		} else {
+			if a.Quiz.Problem != "" {
+				<p class="alert alert-warn" role="alert">{ p.T(a.Quiz.Problem) }</p>
+			}
+			if a.Quiz.Marked {
+				<p class={ "quiz-result", templ.KV("quiz-passed", a.Quiz.Passed) } role="status">
+					{ p.Tf("quiz.result", a.Quiz.Correct, a.Quiz.Total) }
+					if a.Quiz.Passed {
+						{ p.T("quiz.result.passed") }
+					} else {
+						{ p.T("quiz.result.failed") }
+					}
+				</p>
+			}
+			if a.Quiz.Attempts > 0 {
+				<p class="small">
+					if a.Quiz.Learned {
+						<span class="chip chip-ok">✓ { p.T("articles.learned") }</span>
+					}
+					{ p.Tf("quiz.record", a.Quiz.BestCorrect, a.Quiz.BestTotal, a.Quiz.Attempts) }
+				</p>
+			}
+			<form class="stack" method="post" action={ templ.SafeURL("/articles/" + a.Slug + "/quiz#quiz") }>
+				<input type="hidden" name="version" value={ a.Quiz.Version }/>
+				for i, q := range a.Quiz.Items {
+					<fieldset class={ "quiz-q", templ.KV("quiz-right", q.State == "right"), templ.KV("quiz-wrong", q.State == "wrong") }>
+						<legend>
+							{ strconv.Itoa(q.Number) }. { q.Prompt }
+						</legend>
+						for j, o := range q.Options {
+							<label class="quiz-opt">
+								<input
+									type="radio"
+									name={ "q" + strconv.Itoa(i) }
+									value={ strconv.Itoa(j) }
+									required
+									checked?={ o.Checked }
+								/>
+								<span>{ o.Text }</span>
+							</label>
+						}
+						if q.State != "" {
+							<p class="quiz-note small">
+								<strong>
+									if q.State == "right" {
+										✓ { p.T("quiz.right") }
+									} else {
+										✕ { p.T("quiz.wrong") }
+									}
+								</strong>
+								{ q.Note }
+							</p>
+						}
+					</fieldset>
+				}
+				if a.Preview == nil {
+					<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("quiz.submit") }</button>
+				}
+			</form>
+		}
+	</section>
+}
+
+// solveTable lists solves; first is the heading of the first column.
+templ solveTable(p Page, first string, rows []SolveRow) {
+	if len(rows) == 0 {
+		<p class="muted small">{ p.T("study.solves.none") }</p>
+	} else {
+		<div class="table-scroll">
+			<table class="table">
+				<thead>
+					<tr>
+						<th scope="col">{ first }</th>
+						<th scope="col">{ p.T("study.col.done") }</th>
+						<th scope="col" class="r">{ p.T("ed.col.points") }</th>
+						<th scope="col">{ p.T("study.col.at") }</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range rows {
+						<tr>
+							<td>
+								<a href={ templ.SafeURL(r.URL) }>{ r.Name }</a>
+								if r.Role != "" {
+									<span class="chip">{ p.T("ed.role." + r.Role) }</span>
+								}
+							</td>
+							<td>
+								<span class={ "chip", templ.KV("chip-ok", r.Complete) }>{ r.Done }</span>
+							</td>
+							<td class="num r">{ strconv.Itoa(r.Points) }</td>
+							<td class="small">{ r.At }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+// readingTable is the articles of one person.
+templ readingTable(p Page, rows []ReadingRow) {
+	if len(rows) == 0 {
+		<p class="muted small">{ p.T("study.articles.none") }</p>
+	} else {
+		<div class="table-scroll">
+			<table class="table">
+				<thead>
+					<tr>
+						<th scope="col">{ p.T("ed.col.title") }</th>
+						<th scope="col">{ p.T("ed.col.status") }</th>
+						<th scope="col">{ p.T("study.col.opened") }</th>
+						<th scope="col">{ p.T("study.col.last") }</th>
+						<th scope="col" class="r">{ p.T("study.col.attempts") }</th>
+						<th scope="col">{ p.T("study.col.first") }</th>
+						<th scope="col">{ p.T("study.col.best") }</th>
+						<th scope="col">{ p.T("study.col.wrong") }</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range rows {
+						<tr>
+							<td>
+								if r.URL != "" {
+									<a href={ templ.SafeURL(r.URL) }>{ r.Title }</a>
+								} else {
+									{ r.Title }
+								}
+							</td>
+							<td><span class={ r.Class }>{ r.State }</span></td>
+							<td class="small">{ r.Opened }</td>
+							<td class="small">{ r.Last }</td>
+							<td class="num r">
+								if r.Attempts > 0 {
+									{ strconv.Itoa(r.Attempts) }
+								} else {
+									—
+								}
+							</td>
+							<td class="num">{ r.First }</td>
+							<td class="num">{ r.Best }</td>
+							<td class="num">{ r.Wrong }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+// AdminStudyPage is the table of the class: students down, articles across.
+templ AdminStudyPage(p Page, v AdminStudy) {
+	@adminShell(p, p.T("ed.nav.study"), "study") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("ed.nav.study") }</h1>
+				<p class="muted small">{ p.Tf("study.lead", v.PassPercent) }</p>
+			</div>
+		</div>
+		if len(v.Articles) == 0 || len(v.Rows) == 0 {
+			<div class="empty">
+				<p>{ p.T("study.empty") }</p>
+			</div>
+		} else {
+			<section class="card table-scroll">
+				<table class="table study">
+					<caption class="sr">{ p.T("ed.nav.study") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("study.col.student") }</th>
+							<th scope="col">{ p.T("study.col.learned") }</th>
+							for _, a := range v.Articles {
+								<th scope="col" class="study-title"><a href={ templ.SafeURL(a.URL) }>{ a.Title }</a></th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range v.Rows {
+							<tr>
+								<th scope="row"><a href={ templ.SafeURL(r.URL) }>{ r.Handle }</a></th>
+								<td class="num">{ strconv.Itoa(r.Learned) }/{ strconv.Itoa(r.Total) }</td>
+								for _, c := range r.Cells {
+									<td title={ c.Label }>
+										<span class={ c.Class }>{ c.Text }</span>
+										if c.Note != "" {
+											<br/>
+											<span class="xs muted">{ c.Note }</span>
+										}
+									</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+			</section>
+		}
+	}
+}

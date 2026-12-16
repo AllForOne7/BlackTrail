@@ -31,6 +31,18 @@ type fakeLearn struct {
 	err     error
 	hinted  []int64
 	answers []string
+	list    []learn.ListedArticle
+	outcome learn.QuizOutcome
+	handed  [][]int
+}
+
+func (f *fakeLearn) Articles(context.Context, int64) ([]learn.ListedArticle, error) {
+	return f.list, f.err
+}
+
+func (f *fakeLearn) SubmitQuiz(_ context.Context, _ int64, _, _, _ string, answers []int) (learn.QuizOutcome, error) {
+	f.handed = append(f.handed, answers)
+	return f.outcome, f.err
 }
 
 func (f *fakeLearn) Page(_ context.Context, slug string, userID int64) (learn.Page, error) {

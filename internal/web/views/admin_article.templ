@@ -225,6 +225,10 @@ templ AdminArticleFormPage(p Page, f ArticleForm) {
 						</div>
 					</div>
 					@pairText(p, p.T("ed.body.article"), "body", f.BodyUK, f.BodyEN, 18, f.Errors, p.T("ed.article.body.help"))
+					@pairText(p, p.T("ed.quiz"), "quiz", f.QuizUK, f.QuizEN, 12, f.Errors, p.T("ed.quiz.help"))
+					if f.QuizProblem != "" {
+						<p class="error">{ f.QuizProblem }</p>
+					}
 					<div class="row">
 						<button class="btn" type="submit" name="action" value="preview">
 							@icon("eye")

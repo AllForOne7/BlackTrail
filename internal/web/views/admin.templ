@@ -12,6 +12,10 @@ func iconPath(name string) string {
 		return "M5 4h14v16H5zM9 12l2 2 4-4"
 	case "file":
 		return "M6 3h8l4 4v14H6zM14 3v5h4"
+	case "sun":
+		return "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+	case "moon":
+		return "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"
 	case "book":
 		return "M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"
 	case "eye":
@@ -44,6 +48,19 @@ func iconPath(name string) string {
 
 templ icon(name string) {
 	<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ iconPath(name) }></path></svg>
+}
+
+// themeButton switches to the other theme. It shows where it leads: the sun
+// for the light one, the moon for the dark one; the name is for screen readers
+// and the pointer.
+templ themeButton(p Page, class string) {
+	<button class={ class } type="submit" name="theme" value={ p.NextTheme() } title={ p.T("theme." + p.NextTheme()) } aria-label={ p.T("theme." + p.NextTheme()) }>
+		if p.NextTheme() == "light" {
+			@icon("sun")
+		} else {
+			@icon("moon")
+		}
+	</button>
 }
 
 // adminShell is the frame of every page of the admin: the sidebar on a wide
@@ -86,6 +103,7 @@ templ adminShell(p Page, title, active string) {
 						<nav class="nav" aria-label={ p.T("ed.nav.people") }>
 							<p class="nav-title">{ p.T("ed.nav.people") }</p>
 							@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+							@adminLink(p, "/admin/study", "chart", "ed.nav.study", active == "study")
 							@adminLink(p, "/admin/files", "folder", "ed.nav.library", active == "library")
 							@adminLink(p, "/admin/audit", "clock", "ed.nav.audit", active == "audit")
 						</nav>
@@ -103,7 +121,7 @@ templ adminShell(p Page, title, active string) {
 						<form method="post" action="/preferences" class="row">
 							<input type="hidden" name="next" value={ p.Path }/>
 							<button class="btn btn-sm btn-ghost" type="submit" name="lang" value={ p.OtherLang() } lang={ p.OtherLang() }>{ p.T("lang.switch") }</button>
-							<button class="btn btn-sm btn-ghost wide-only" type="submit" name="theme" value={ p.NextTheme() }>{ p.T("theme." + p.NextTheme()) }</button>
+							@themeButton(p, "btn btn-sm btn-ghost theme-btn wide-only")
 						</form>
 						if p.User != nil {
 							<span class="admin-tag role-tag">{ p.T("ed.role." + p.User.Role) }</span>
@@ -126,6 +144,7 @@ templ adminShell(p Page, title, active string) {
 				@adminLink(p, "/admin/attempts", "chart", "ed.nav.attempts", active == "attempts")
 				if p.User != nil && p.User.Role == "admin" {
 					@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+					@adminLink(p, "/admin/study", "chart", "ed.nav.study", active == "study")
 				}
 				@adminLink(p, "/", "eye", "ed.nav.site.short", false)
 			</nav>
@@ -266,7 +285,7 @@ templ AdminOverviewPage(p Page, v AdminOverview) {
 				}
 			</section>
 			<aside class="stack">
-				<section class="card">
+				<section class="card only-mobile">
 					<div class="card-head"><h2>{ p.T("ed.tools") }</h2></div>
 					<ul class="items tools">
 						<li>
@@ -330,6 +349,10 @@ templ taskTable(p Page, rows []AdminTask, admin bool) {
 						<a href={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(t.ID, 10)) }>{ t.Title }</a>
 						if t.Fallback {
 							<span class="muted" title={ p.T("task.fallback.short") }>†</span>
+						}
+						if admin && t.Solvers > 0 {
+							<br/>
+							<a class="xs" href={ templ.SafeURL("/admin/tasks/" + strconv.FormatInt(t.ID, 10) + "#solves") }>{ p.Tf("study.solvers.n", t.Solvers) }</a>
 						}
 					</td>
 					<td data-l={ p.T("ed.col.topic") }>

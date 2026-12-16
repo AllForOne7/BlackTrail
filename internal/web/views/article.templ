@@ -15,6 +15,7 @@ type ArticleView struct {
 	Contents                        []ContentsItem
 	Tasks                           []CatalogItem
 	Preview                         *PreviewInfo // set on the page "as a student" in the editor
+	Quiz                            QuizView     // no items: no test
 }
 
 // Article is an article: the text on the left, the table of contents and the
@@ -29,6 +30,7 @@ templ Article(p Page, a ArticleView) {
 				<p class="crumbs small muted"><span>{ p.T("track." + a.Track) }</span> / <span>{ a.Topic }</span></p>
 			}
 			<div class="solve">
+				<div class="stack-lg article-col">
 				<article class="prose card">
 					<h1>{ a.Title }</h1>
 					<p class="muted small">{ p.Tf("article.minutes", a.Minutes) }</p>
@@ -37,12 +39,19 @@ templ Article(p Page, a ArticleView) {
 					}
 					@templ.Raw(a.Body)
 				</article>
+				if len(a.Quiz.Items) > 0 {
+					@quizCard(p, a)
+				}
+				</div>
 				<aside class="work stack">
 					if len(a.Contents) > 0 {
 						<nav class="card" aria-label={ p.T("article.contents") }>
 							<h2 class="label">{ p.T("article.contents") }</h2>
 							for _, h := range a.Contents {
 								<p class={ "small", templ.KV("toc-sub", h.Level == 3) }><a href={ templ.SafeURL("#" + h.ID) }>{ h.Text }</a></p>
+							}
+							if len(a.Quiz.Items) > 0 {
+								<p class="small"><a href="#quiz">{ p.T("quiz.title") }</a></p>
 							}
 						</nav>
 					}

@@ -185,6 +185,14 @@ func (s *server) userPage(w http.ResponseWriter, r *http.Request, id int64, stat
 		}
 		v.History = append(v.History, views.UserEvent{At: stamp(e.At), Actor: e.Actor, Text: text})
 	}
+	if s.Study != nil {
+		done, err := s.Study.Person(r.Context(), studyActor(r), acc.ID)
+		if err != nil {
+			s.adminFail(w, r, "reading what a person has done", err)
+			return
+		}
+		v.ShowStudy, v.Solved, v.Reading = true, solveRows(p, done.Solves, false), readingRows(p, done.Articles)
+	}
 	s.render(w, r, status, views.AdminUserPage(p, v))
 }
 

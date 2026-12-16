@@ -192,6 +192,7 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:var(--sp-3); margin-bottom:var(--sp-5) }
 .crumbs { font-size:var(--t-sm); color:var(--muted); margin-bottom:var(--sp-3) } .crumbs a { color:var(--muted) }
 .bottom { display:none }
+.only-mobile { display:none }
 .cols { display:grid; gap:var(--sp-4); grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start }
 .grid-2 { display:grid; gap:var(--sp-4); grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)) }
 .grid-3 { display:grid; gap:var(--sp-4); grid-template-columns:repeat(auto-fill, minmax(min(100%, 280px), 1fr)) }
@@ -398,3 +399,21 @@ article.prose { max-width:none }
 
 /* The page "as a student" in the editor */
 .preview-bar { position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-3) }
+
+/* ---------- test of an article ---------- */
+.article-col { min-width:0 }
+.quiz { scroll-margin-top:76px }
+.quiz-q { border:1px solid var(--line); border-radius:var(--r-ctl); padding:var(--sp-3) var(--sp-4); min-width:0 }
+.quiz-q legend { font-weight:600; padding:0 var(--sp-2) }
+.quiz-opt { display:flex; gap:var(--sp-3); align-items:flex-start; padding:var(--sp-2) 0; cursor:pointer }
+.quiz-opt input { margin-top:.35em; flex:none; accent-color:var(--accent) }
+.quiz-right { border-color:var(--ok) }
+.quiz-wrong { border-color:var(--err) }
+.quiz-note { margin-top:var(--sp-2) }
+.quiz-right .quiz-note strong { color:var(--ok) }
+.quiz-wrong .quiz-note strong { color:var(--err) }
+.quiz-result { font-weight:600; color:var(--warn) }
+.quiz-result.quiz-passed { color:var(--ok) }
+.table-scroll { overflow-x:auto }
+.table .study-title { white-space:normal; min-width:100px; vertical-align:bottom; text-transform:none; letter-spacing:0 }
+.table tbody th { text-transform:none; letter-spacing:0; font-size:var(--t-sm); color:var(--text) }

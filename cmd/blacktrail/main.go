@@ -35,6 +35,7 @@ import (
 	"github.com/AllForOne7/BlackTrail/internal/library"
 	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/store"
+	"github.com/AllForOne7/BlackTrail/internal/study"
 	"github.com/AllForOne7/BlackTrail/internal/sweep"
 	"github.com/AllForOne7/BlackTrail/internal/upkeep"
 	"github.com/AllForOne7/BlackTrail/internal/web"
@@ -148,6 +149,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Library:      library.NewService(store.NewLibraryStore(store.New(pool))),
 			Stats:        attempts.NewService(store.NewAttemptsStore(store.New(pool))),
 			Journal:      audit.NewService(store.NewAuditStore(store.New(pool))),
+			Study:        study.NewService(store.NewStudyStore(store.New(pool))),
 			People:       people.NewService(people.Options{Store: store.NewPeopleStore(store.New(pool)), Creds: accounts}),
 			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 		}),

@@ -53,6 +53,32 @@ func (q *Queries) ActiveQuestions(ctx context.Context, taskID int64) ([]ActiveQu
 	return items, nil
 }
 
+const addQuizAttempt = `-- name: AddQuizAttempt :exec
+INSERT INTO quiz_attempts (user_id, article_id, correct, total, wrong, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AddQuizAttemptParams struct {
+	UserID    int64
+	ArticleID int64
+	Correct   int16
+	Total     int16
+	Wrong     []int16
+	CreatedAt time.Time
+}
+
+func (q *Queries) AddQuizAttempt(ctx context.Context, arg AddQuizAttemptParams) error {
+	_, err := q.db.Exec(ctx, addQuizAttempt,
+		arg.UserID,
+		arg.ArticleID,
+		arg.Correct,
+		arg.Total,
+		arg.Wrong,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const articleImageForView = `-- name: ArticleImageForView :one
 SELECT i.id, i.content_type, i.size, i.storage_key
 FROM article_images i
@@ -83,6 +109,70 @@ func (q *Queries) ArticleImageForView(ctx context.Context, arg ArticleImageForVi
 		&i.StorageKey,
 	)
 	return i, err
+}
+
+const articleList = `-- name: ArticleList :many
+SELECT a.slug, a.title_en, a.title_uk, a.words_en, a.words_uk,
+       (a.quiz_en <> '' OR a.quiz_uk <> '')::boolean AS has_quiz,
+       COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
+       COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk,
+       EXISTS (SELECT 1 FROM article_reads r WHERE r.article_id = a.id AND r.user_id = $1) AS opened,
+       COALESCE((SELECT max(q.correct * 100 / q.total) FROM quiz_attempts q
+                 WHERE q.article_id = a.id AND q.user_id = $1), -1)::int AS best_percent
+FROM articles a
+LEFT JOIN topics tp ON tp.id = a.topic_id AND tp.status = 'published'
+WHERE a.status = 'published'
+ORDER BY tp.track, tp.position, tp.id, a.position, a.id
+`
+
+type ArticleListRow struct {
+	Slug         string
+	TitleEn      string
+	TitleUk      string
+	WordsEn      int32
+	WordsUk      int32
+	HasQuiz      bool
+	TopicSlug    string
+	Track        string
+	TopicTitleEn string
+	TopicTitleUk string
+	Opened       bool
+	BestPercent  int32
+}
+
+// Every published article with what the visitor has done with it (nothing for
+// user_id 0). best_percent is -1 while the test has not been handed in.
+func (q *Queries) ArticleList(ctx context.Context, userID int64) ([]ArticleListRow, error) {
+	rows, err := q.db.Query(ctx, articleList, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ArticleListRow{}
+	for rows.Next() {
+		var i ArticleListRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.TitleEn,
+			&i.TitleUk,
+			&i.WordsEn,
+			&i.WordsUk,
+			&i.HasQuiz,
+			&i.TopicSlug,
+			&i.Track,
+			&i.TopicTitleEn,
+			&i.TopicTitleUk,
+			&i.Opened,
+			&i.BestPercent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const articleTaskSlugs = `-- name: ArticleTaskSlugs :many
@@ -283,6 +373,23 @@ func (q *Queries) InsertSolve(ctx context.Context, arg InsertSolveParams) (int32
 	return points, err
 }
 
+const markArticleOpened = `-- name: MarkArticleOpened :exec
+INSERT INTO article_reads (user_id, article_id, first_at, last_at)
+VALUES ($1, $2, $3, $3)
+ON CONFLICT (user_id, article_id) DO UPDATE SET last_at = excluded.last_at
+`
+
+type MarkArticleOpenedParams struct {
+	UserID    int64
+	ArticleID int64
+	At        time.Time
+}
+
+func (q *Queries) MarkArticleOpened(ctx context.Context, arg MarkArticleOpenedParams) error {
+	_, err := q.db.Exec(ctx, markArticleOpened, arg.UserID, arg.ArticleID, arg.At)
+	return err
+}
+
 const nextTask = `-- name: NextTask :one
 SELECT slug, title_en, title_uk
 FROM tasks
@@ -340,7 +447,7 @@ func (q *Queries) PreviousTask(ctx context.Context, arg PreviousTaskParams) (Pre
 }
 
 const publishedArticle = `-- name: PublishedArticle :one
-SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk,
+SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk, a.quiz_en, a.quiz_uk,
        COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
        COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk
 FROM articles a
@@ -355,6 +462,8 @@ type PublishedArticleRow struct {
 	TitleUk      string
 	BodyEn       string
 	BodyUk       string
+	QuizEn       string
+	QuizUk       string
 	TopicSlug    string
 	Track        string
 	TopicTitleEn string
@@ -372,6 +481,8 @@ func (q *Queries) PublishedArticle(ctx context.Context, slug string) (PublishedA
 		&i.TitleUk,
 		&i.BodyEn,
 		&i.BodyUk,
+		&i.QuizEn,
+		&i.QuizUk,
 		&i.TopicSlug,
 		&i.Track,
 		&i.TopicTitleEn,
@@ -501,6 +612,33 @@ func (q *Queries) QuestionForCheck(ctx context.Context, id int64) (QuestionForCh
 		&i.AnswerMac,
 		&i.TaskSlug,
 	)
+	return i, err
+}
+
+const quizRecord = `-- name: QuizRecord :one
+SELECT correct, total, count(*) OVER ()::int AS attempts
+FROM quiz_attempts
+WHERE user_id = $1 AND article_id = $2
+ORDER BY correct * 1000 / total DESC, id
+LIMIT 1
+`
+
+type QuizRecordParams struct {
+	UserID    int64
+	ArticleID int64
+}
+
+type QuizRecordRow struct {
+	Correct  int16
+	Total    int16
+	Attempts int32
+}
+
+// The best hand-in of one person and how many there were.
+func (q *Queries) QuizRecord(ctx context.Context, arg QuizRecordParams) (QuizRecordRow, error) {
+	row := q.db.QueryRow(ctx, quizRecord, arg.UserID, arg.ArticleID)
+	var i QuizRecordRow
+	err := row.Scan(&i.Correct, &i.Total, &i.Attempts)
 	return i, err
 }
 

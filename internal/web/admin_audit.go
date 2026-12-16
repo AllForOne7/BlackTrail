@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/AllForOne7/BlackTrail/internal/audit"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -38,7 +39,7 @@ const dateLayout = "2006-01-02"
 
 // parseDay reads a day written as 2026-12-31. Anything else is no date.
 func parseDay(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation(dateLayout, strings.TrimSpace(s), time.UTC)
+	t, err := time.ParseInLocation(dateLayout, strings.TrimSpace(s), localtime.Zone)
 	return t, err == nil
 }
 
@@ -181,7 +182,7 @@ func (s *server) adminAuditEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.adminPage(r, "/admin/audit/"+strconv.FormatInt(id, 10))
 	row := auditRow(p, e)
-	v := views.AdminAuditEvent{Row: row, Time: e.At.UTC().Format("02.01.2006 15:04:05 UTC"), ActorGone: e.ActorID == 0}
+	v := views.AdminAuditEvent{Row: row, Time: e.At.In(localtime.Zone).Format("02.01.2006 15:04:05 UTC-07:00"), ActorGone: e.ActorID == 0}
 	for _, d := range audit.SafeDetails(e.Details) {
 		v.Details = append(v.Details, views.AuditDetail{Key: d.Key, Value: d.Value})
 	}

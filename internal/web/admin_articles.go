@@ -97,7 +97,7 @@ func (s *server) articleForm(ctx context.Context, p views.Page, a editor.Actor, 
 		status = editor.Draft
 	}
 	f := views.ArticleForm{ID: art.ID, Version: version(art.UpdatedAt), Status: status, Slug: art.Slug, TopicID: art.TopicID,
-		TitleUK: art.Title.UK, TitleEN: art.Title.EN, BodyUK: art.Body.UK, BodyEN: art.Body.EN,
+		TitleUK: art.Title.UK, TitleEN: art.Title.EN, BodyUK: art.Body.UK, BodyEN: art.Body.EN, QuizUK: art.Quiz.UK, QuizEN: art.Quiz.EN,
 		Author: art.AuthorHandle, Admin: a.Admin(), SlugLocked: art.ID != 0 && status != editor.Draft,
 		CanDelete: art.ID != 0 && status == editor.Draft && len(art.Images) == 0, Preview: preview}
 	if !art.CreatedAt.IsZero() {
@@ -141,6 +141,7 @@ func (s *server) articleForm(ctx context.Context, p views.Page, a editor.Actor, 
 		f.Checks = append(f.Checks, views.CheckLine{Text: p.T("ed.check.topicpub"), OK: !hidden, Warn: true})
 		f.TopicDraft = hidden && status == editor.Published
 	}
+	f.QuizProblem = quizProblem(p, art.Quiz)
 	if preview {
 		base := ""
 		if art.ID != 0 {
@@ -150,6 +151,17 @@ func (s *server) articleForm(ctx context.Context, p views.Page, a editor.Actor, 
 		f.PreviewEN, f.MinutesEN = renderPreview(art.Body.EN, base)
 	}
 	return f, nil
+}
+
+// quizProblem tells where the test of an article cannot be read.
+func quizProblem(p views.Page, t learn.Text) string {
+	for _, side := range []struct{ lang, src string }{{"UK", t.UK}, {"EN", t.EN}} {
+		var qe *learn.QuizError
+		if _, err := learn.ParseQuiz(side.src); errors.As(err, &qe) {
+			return p.Tf("ed.quiz.line", side.lang, qe.Line, p.T("ed.quiz.err."+qe.Reason))
+		}
+	}
+	return ""
 }
 
 // renderPreview renders a text the way a reader gets it, with the reading time.
@@ -219,7 +231,8 @@ func parseArticle(r *http.Request, id int64) (art editor.Article, ok bool) {
 	f := r.PostForm
 	get := func(k string) string { return f.Get(k) }
 	art = editor.Article{ID: id, Slug: get("slug"),
-		Title: learn.Text{UK: get("title_uk"), EN: get("title_en")}, Body: learn.Text{UK: get("body_uk"), EN: get("body_en")}}
+		Title: learn.Text{UK: get("title_uk"), EN: get("title_en")}, Body: learn.Text{UK: get("body_uk"), EN: get("body_en")},
+		Quiz: learn.Text{UK: get("quiz_uk"), EN: get("quiz_en")}}
 	art.TopicID, _ = strconv.ParseInt(get("topic"), 10, 64)
 	ids := f["link"]
 	if len(ids) > 100 {

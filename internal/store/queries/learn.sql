@@ -127,7 +127,7 @@ ORDER BY ta.position, a.id;
 
 -- name: PublishedArticle :one
 -- The topic is shown only when it is published too.
-SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk,
+SELECT a.id, a.slug, a.title_en, a.title_uk, a.body_en, a.body_uk, a.quiz_en, a.quiz_uk,
        COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
        COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk
 FROM articles a
@@ -155,4 +155,36 @@ SELECT a.slug, tp.slug AS topic_slug, a.title_en, a.title_uk,
 FROM articles a
 JOIN topics tp ON tp.id = a.topic_id
 WHERE a.status = 'published' AND tp.status = 'published'
+ORDER BY tp.track, tp.position, tp.id, a.position, a.id;
+
+-- name: MarkArticleOpened :exec
+INSERT INTO article_reads (user_id, article_id, first_at, last_at)
+VALUES (@user_id, @article_id, @at, @at)
+ON CONFLICT (user_id, article_id) DO UPDATE SET last_at = excluded.last_at;
+
+-- name: QuizRecord :one
+-- The best hand-in of one person and how many there were.
+SELECT correct, total, count(*) OVER ()::int AS attempts
+FROM quiz_attempts
+WHERE user_id = @user_id AND article_id = @article_id
+ORDER BY correct * 1000 / total DESC, id
+LIMIT 1;
+
+-- name: AddQuizAttempt :exec
+INSERT INTO quiz_attempts (user_id, article_id, correct, total, wrong, created_at)
+VALUES (@user_id, @article_id, @correct, @total, @wrong, @created_at);
+
+-- name: ArticleList :many
+-- Every published article with what the visitor has done with it (nothing for
+-- user_id 0). best_percent is -1 while the test has not been handed in.
+SELECT a.slug, a.title_en, a.title_uk, a.words_en, a.words_uk,
+       (a.quiz_en <> '' OR a.quiz_uk <> '')::boolean AS has_quiz,
+       COALESCE(tp.slug, '')::text AS topic_slug, COALESCE(tp.track, '')::text AS track,
+       COALESCE(tp.title_en, '')::text AS topic_title_en, COALESCE(tp.title_uk, '')::text AS topic_title_uk,
+       EXISTS (SELECT 1 FROM article_reads r WHERE r.article_id = a.id AND r.user_id = @user_id) AS opened,
+       COALESCE((SELECT max(q.correct * 100 / q.total) FROM quiz_attempts q
+                 WHERE q.article_id = a.id AND q.user_id = @user_id), -1)::int AS best_percent
+FROM articles a
+LEFT JOIN topics tp ON tp.id = a.topic_id AND tp.status = 'published'
+WHERE a.status = 'published'
 ORDER BY tp.track, tp.position, tp.id, a.position, a.id;

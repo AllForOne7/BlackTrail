@@ -43,6 +43,7 @@ type Options struct {
 	Journal        Journal       // nil: the journal of changes does not exist
 	Stats          Statistics    // nil: the statistics of wrong answers do not exist
 	Library        Library       // nil: the library of files does not exist
+	Study          Studying      // nil: who did what is not shown
 	Sweep          Sweeper       // nil: the check of the file storage does not exist
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
@@ -107,7 +108,9 @@ func (s *server) routes() []route {
 		{"GET", "/topics/{slug}", public, s.topic},
 		{"GET", "/leaderboard", public, s.leaderboard},
 		{"GET", "/u/{handle}", public, s.profile},
+		{"GET", "/articles", public, s.articles},
 		{"GET", "/articles/{slug}", public, s.article},
+		{"POST", "/articles/{slug}/quiz", student, s.submitQuiz},
 		{"GET", "/articles/{slug}/images/{id}", public, s.articleImage},
 		{"GET", "/tasks/{slug}/files/{id}", student, s.download},
 		{"POST", "/tasks/{slug}/answer", student, s.answer},
@@ -154,6 +157,7 @@ func (s *server) routes() []route {
 		{"POST", "/admin/users/{id}/password", admin, s.adminUserPassword},
 		{"POST", "/admin/users/{id}/delete", admin, s.adminUserDelete},
 		{"GET", "/admin/attempts", author, s.adminAttempts},
+		{"GET", "/admin/study", admin, s.adminStudy},
 		{"GET", "/admin/files", admin, s.adminLibrary},
 		{"GET", "/admin/files/storage", admin, s.adminStorage},
 		{"POST", "/admin/files/storage", admin, s.adminStorageRun},

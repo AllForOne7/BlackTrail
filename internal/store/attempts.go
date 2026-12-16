@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/AllForOne7/BlackTrail/internal/attempts"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 )
 
 // AttemptsStore counts wrong answers. The table holds the fact of a wrong
@@ -99,7 +100,7 @@ func (s *AttemptsStore) Questions(ctx context.Context, f attempts.Filter, owner,
 func (s *AttemptsStore) Days(ctx context.Context, f attempts.Filter, owner, userID int64) ([]attempts.Day, error) {
 	from, args := selection(f, owner, userID)
 	rows, err := s.pool.Query(ctx, `
-		SELECT (a.created_at AT TIME ZONE 'UTC')::date, count(*)::int, count(DISTINCT a.user_id)::int`+from+`
+		SELECT (a.created_at AT TIME ZONE '`+localtime.Name+`')::date, count(*)::int, count(DISTINCT a.user_id)::int`+from+`
 		GROUP BY 1 ORDER BY 1`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("counting by day: %w", err)

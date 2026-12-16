@@ -50,7 +50,15 @@ func (f *fakeStore) Solves(context.Context, int64, int64) ([]Solved, error) {
 	}
 	return out, nil
 }
-func (f *fakeStore) Neighbours(context.Context, Task) (*Link, *Link, error) { return nil, nil, nil }
+func (f *fakeStore) Neighbours(context.Context, Task) (*Link, *Link, error)           { return nil, nil, nil }
+func (f *fakeStore) MarkArticleOpened(context.Context, int64, int64, time.Time) error { return nil }
+func (f *fakeStore) QuizRecord(context.Context, int64, int64) (QuizRecord, error) {
+	return QuizRecord{}, nil
+}
+func (f *fakeStore) AddQuizScore(context.Context, QuizScore) error { return nil }
+func (f *fakeStore) ArticleList(context.Context, int64) ([]ListedArticle, error) {
+	return nil, nil
+}
 func (f *fakeStore) RevealedHints(context.Context, int64, int64) ([]int64, error) {
 	var out []int64
 	for id := range f.revealed {

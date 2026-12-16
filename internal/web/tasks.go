@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/AllForOne7/BlackTrail/internal/learn"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -20,6 +21,8 @@ type Learning interface {
 	OpenHint(ctx context.Context, userID int64, slug string, hintID int64) error
 	Catalog(ctx context.Context, userID int64, f learn.Filter) (learn.Catalog, error)
 	Article(ctx context.Context, slug string, userID int64, lang string) (learn.ArticlePage, error)
+	Articles(ctx context.Context, userID int64) ([]learn.ListedArticle, error)
+	SubmitQuiz(ctx context.Context, userID int64, slug, lang, version string, answers []int) (learn.QuizOutcome, error)
 	File(ctx context.Context, slug string, fileID int64) (learn.File, error)
 	ArticleImage(ctx context.Context, slug string, imageID int64) (learn.Image, error)
 	Track(ctx context.Context, track string, userID int64) (learn.TrackPage, error)
@@ -121,7 +124,7 @@ func verdictView(p views.Page, v *learn.Verdict) *views.VerdictView {
 		out.Kind = "wrong"
 	case learn.Already:
 		out.Kind = "already"
-		out.Date = v.SolvedAt.Format("02.01.2006")
+		out.Date = v.SolvedAt.In(localtime.Zone).Format("02.01.2006")
 	case learn.Empty:
 		out.Kind = "empty"
 	case learn.TooLong:

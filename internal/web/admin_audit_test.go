@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/AllForOne7/BlackTrail/internal/audit"
+	"github.com/AllForOne7/BlackTrail/internal/localtime"
 )
 
 type fakeJournal struct {
@@ -91,7 +92,7 @@ func TestJournalFiltersAndRows(t *testing.T) {
 	}
 	f := fj.filter
 	if f.Actor != "iry" || f.Action != "task.publish" || f.TargetType != "task" || f.TargetID != 12 || f.Page != 2 ||
-		!f.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || !f.To.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		!f.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, localtime.Zone)) || !f.To.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, localtime.Zone)) {
 		t.Errorf("filter: %+v", f)
 	}
 	body := w.Body.String()
