@@ -69,7 +69,8 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	handle := strings.TrimSpace(r.PostFormValue("handle"))
 	password := r.PostFormValue("password")
-	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{}}
+	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
+		Remember: r.PostFormValue("remember") == "1"}
 	if auth.ValidHandle(handle) {
 		f.Handle = handle
 	}
@@ -86,7 +87,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, _, err := s.Auth.Register(r.Context(), clientAddr(r, s.TrustedProxies), handle, password)
+	sess, _, err := s.Auth.Register(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, f.Remember)
 	if err != nil {
 		s.registerFailed(w, r, f, err)
 		return
@@ -118,7 +119,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	handle := strings.TrimSpace(r.PostFormValue("handle"))
 	password := r.PostFormValue("password")
-	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{}}
+	f := views.AuthForm{Next: formNext(r.PostFormValue("next")), Errors: map[string]string{},
+		Remember: r.PostFormValue("remember") == "1"}
 	// Only something that looks like a handle is shown again. People paste
 	// passwords into this field, and the page must not repeat them.
 	if auth.ValidHandle(handle) {
@@ -130,7 +132,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, _, err := s.Auth.Login(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, s.sessionToken(r))
+	sess, _, err := s.Auth.Login(r.Context(), clientAddr(r, s.TrustedProxies), handle, password, s.sessionToken(r), f.Remember)
 	switch {
 	case err == nil:
 		s.setSession(w, sess)

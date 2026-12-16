@@ -21,11 +21,11 @@ func learnFixture(t *testing.T) (f *fixture, svc *learn.Service, alice, bob int6
 		t.Fatalf("seeding: %v %v", created, err)
 	}
 	svc = learn.NewService(learn.Options{Store: f.store, Key: answerKey})
-	_, a, err := f.svc.Register(ctx, addr, "alice", pw)
+	_, a, err := f.svc.Register(ctx, addr, "alice", pw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, b, err := f.svc.Register(ctx, addr, "bob", pw)
+	_, b, err := f.svc.Register(ctx, addr, "bob", pw, true)
 	if err != nil {
 		t.Fatal(err)
 	}

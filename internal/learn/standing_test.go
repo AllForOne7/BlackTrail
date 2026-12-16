@@ -77,6 +77,8 @@ func newStanding() *standingStore {
 		},
 		tasks: []CatalogTask{
 			{Slug: "a", TopicSlug: "web", Track: "attack", Questions: 1, Solved: 1},
+			// Reading only: it must not count, or "web" could never be finished.
+			{Slug: "read", TopicSlug: "web", Track: "attack"},
 			{Slug: "b", TopicSlug: "sql", Track: "attack", Questions: 2, Solved: 1},
 			{Slug: "c", TopicSlug: "sql", Track: "attack", Questions: 1},
 		},

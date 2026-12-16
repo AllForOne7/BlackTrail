@@ -11,7 +11,7 @@ func TestLeaderboardAndProfilesThroughTheDatabase(t *testing.T) {
 	f, svc, alice, bob, qs := learnFixture(t)
 	slug := "demo-forgotten-backup"
 	reg := func(handle string) int64 {
-		_, u, err := f.svc.Register(ctx, addr, handle, pw)
+		_, u, err := f.svc.Register(ctx, addr, handle, pw, true)
 		if err != nil {
 			t.Fatal(err)
 		}

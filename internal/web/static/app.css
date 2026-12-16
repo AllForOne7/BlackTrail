@@ -32,6 +32,9 @@
 *,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
 [hidden] { display:none !important }
 html { -webkit-text-size-adjust:100% }
+/* On a desktop screen the base is 18px, not the browser's 16px: at 100% zoom the
+   smaller size was hard to read. A percentage keeps the person's own setting. */
+@media (min-width:960px) { html { font-size:112.5% } }
 body { background:var(--bg); color:var(--text); font:var(--t-md)/1.6 var(--font); overflow-wrap:break-word }
 h1,h2,h3,h4 { line-height:1.25; font-weight:600 }
 h1 { font-size:var(--t-2xl) } h2 { font-size:var(--t-xl) } h3 { font-size:var(--t-lg) } h4 { font-size:var(--t-md) }
@@ -77,6 +80,7 @@ textarea.mono, .input.mono { font-family:var(--mono) }
 .input[aria-invalid=true] { border-color:var(--err); border-width:2px }
 .input:disabled { opacity:.6 }
 .help { font-size:var(--t-xs); color:var(--muted); margin-top:var(--sp-1) }
+.revealed { margin-top:var(--sp-2); overflow-wrap:anywhere; user-select:all }
 .error { font-size:var(--t-sm); color:var(--err); margin-top:var(--sp-1); display:flex; gap:var(--sp-2) }
 .check { display:flex; gap:var(--sp-2); align-items:center; min-height:44px; font-size:var(--t-sm) }
 .check input { width:20px; height:20px; accent-color:var(--accent) }
@@ -201,7 +205,7 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .grid-3 { display:grid; gap:var(--sp-4); grid-template-columns:repeat(auto-fill, minmax(min(100%, 280px), 1fr)) }
 
 /* ---------- catalog ---------- */
-.catalog { display:grid; gap:var(--sp-5); grid-template-columns:230px minmax(0,1fr); align-items:start }
+.catalog { display:grid; gap:var(--sp-5); grid-template-columns:16rem minmax(0,1fr); align-items:start }
 .filters { position:sticky; top:76px }
 .filters fieldset { border:0; border-top:1px solid var(--line); padding:var(--sp-3) 0 0; margin-top:var(--sp-3) }
 .filters legend { font-weight:600; font-size:var(--t-sm); float:left; width:100% }
@@ -232,7 +236,7 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 /* ---------- public pages ---------- */
 .public-top { display:flex; align-items:center; gap:var(--sp-4); max-width:1200px; margin:0 auto; padding:var(--sp-4) clamp(16px, 4vw, 40px) }
 .public-top nav { display:flex; gap:var(--sp-5); margin-left:var(--sp-5); margin-right:auto }
-.public-top nav a { color:var(--muted); text-decoration:none; font-size:var(--t-sm) }
+.public-top nav a { color:var(--muted); text-decoration:none; font-size:var(--t-sm); font-weight:500 }
 .wrap { max-width:1200px; margin:0 auto; padding:0 clamp(16px, 4vw, 40px) }
 .hero { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:var(--sp-7); align-items:center; padding:var(--sp-7) 0 var(--sp-8) }
 .hero h1 { font:600 clamp(2rem, 4.4vw, 3.25rem)/1.15 var(--font-display) }
@@ -341,6 +345,13 @@ dialog::backdrop { background:rgb(4 6 10 / .66) }
 .filters[open] > summary { margin-bottom:var(--sp-3) }
 .filters .field + .field, .filters fieldset { margin-top:var(--sp-3) }
 .public-top nav a[aria-current=page] { color:var(--text); font-weight:600 }
+/* The header reads at the size of the text, not of the small print. */
+@media (min-width:960px) {
+  .public-top nav a { font-size:var(--t-md) }
+  .public-top .btn { font-size:var(--t-md) }
+  .public-top .logo { font-size:var(--t-lg) }
+  .public-top .logo svg { width:32px; height:32px }
+}
 @media (min-width:1080px) { .filters > summary { display:none } .filters[open] > summary { margin:0 } }
 @media (max-width:719px) { .public-top nav { display:flex; margin:0 } .public-top .logo { margin-right:0 } .public-top .grow { display:none } .public-top nav { margin-right:auto; margin-left:var(--sp-2) } }
 

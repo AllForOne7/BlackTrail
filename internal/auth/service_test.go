@@ -63,7 +63,7 @@ var (
 
 func (e *env) register(t *testing.T, handle string) Session {
 	t.Helper()
-	s, _, err := e.svc.Register(ctx, netip.MustParseAddr("198.51.100.1"), handle, goodPW)
+	s, _, err := e.svc.Register(ctx, netip.MustParseAddr("198.51.100.1"), handle, goodPW, true)
 	if err != nil {
 		t.Fatalf("register %s: %v", handle, err)
 	}
@@ -72,7 +72,7 @@ func (e *env) register(t *testing.T, handle string) Session {
 
 func TestRegister(t *testing.T) {
 	e := setup(t)
-	s, u, err := e.svc.Register(ctx, addr1, "Olena", goodPW)
+	s, u, err := e.svc.Register(ctx, addr1, "Olena", goodPW, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestRegisterRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := setup(t)
-		_, _, err := e.svc.Register(ctx, addr1, c.handle, c.password)
+		_, _, err := e.svc.Register(ctx, addr1, c.handle, c.password, true)
 		if !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, err, c.want)
 		}
@@ -138,7 +138,7 @@ func TestRegisterTakenIgnoresCase(t *testing.T) {
 	e := setup(t)
 	e.register(t, "Olena")
 	for _, h := range []string{"Olena", "olena", "OLENA"} {
-		if _, _, err := e.svc.Register(ctx, addr1, h, goodPW); !errors.Is(err, ErrHandleTaken) {
+		if _, _, err := e.svc.Register(ctx, addr1, h, goodPW, true); !errors.Is(err, ErrHandleTaken) {
 			t.Errorf("%s: got %v, want ErrHandleTaken", h, err)
 		}
 	}
@@ -157,7 +157,7 @@ func TestRegisterConcurrentSameHandle(t *testing.T) {
 			if i%2 == 1 {
 				h = "olena"
 			}
-			_, _, err := e.svc.Register(ctx, addr1, h, goodPW)
+			_, _, err := e.svc.Register(ctx, addr1, h, goodPW, true)
 			switch {
 			case err == nil:
 				ok.Add(1)
@@ -180,30 +180,30 @@ func TestRegisterRateLimit(t *testing.T) {
 	l.RegisterBurst, l.RegisterPerHour = 3, 3
 	e := setupWith(t, l)
 	for i := range 3 {
-		if _, _, err := e.svc.Register(ctx, addr1, fmt.Sprintf("user%d", i), goodPW); err != nil {
+		if _, _, err := e.svc.Register(ctx, addr1, fmt.Sprintf("user%d", i), goodPW, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var rl *RateLimitError
-	if _, _, err := e.svc.Register(ctx, addr1, "user9", goodPW); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
+	if _, _, err := e.svc.Register(ctx, addr1, "user9", goodPW, true); !errors.As(err, &rl) || rl.RetryAfter <= 0 {
 		t.Fatalf("got %v, want a rate limit with a wait", err)
 	}
-	if _, _, err := e.svc.Register(ctx, addr2, "other", goodPW); err != nil {
+	if _, _, err := e.svc.Register(ctx, addr2, "other", goodPW, true); err != nil {
 		t.Fatalf("another address must not be affected: %v", err)
 	}
 	// Addresses of one IPv6 /64 network share the limit.
 	v6a, v6b := netip.MustParseAddr("2001:db8:1:2::1"), netip.MustParseAddr("2001:db8:1:2:ffff::9")
 	for i := range 3 {
-		if _, _, err := e.svc.Register(ctx, v6a, fmt.Sprintf("six%d", i), goodPW); err != nil {
+		if _, _, err := e.svc.Register(ctx, v6a, fmt.Sprintf("six%d", i), goodPW, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := e.svc.Register(ctx, v6b, "six9", goodPW); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Register(ctx, v6b, "six9", goodPW, true); !errors.As(err, &rl) {
 		t.Fatalf("the same /64 must share a limit, got %v", err)
 	}
 	// An IPv4 address in its IPv6 form is the same sender.
 	mapped := netip.MustParseAddr("::ffff:203.0.113.7")
-	if _, _, err := e.svc.Register(ctx, mapped, "mapped", goodPW); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Register(ctx, mapped, "mapped", goodPW, true); !errors.As(err, &rl) {
 		t.Fatalf("an IPv4-mapped address must count as the IPv4 address, got %v", err)
 	}
 }
@@ -213,12 +213,12 @@ func TestRegisterFuse(t *testing.T) {
 	l.RegisterTotalPerHour = 2
 	e := setupWith(t, l)
 	for i := range 2 {
-		if _, _, err := e.svc.Register(ctx, netip.MustParseAddr(fmt.Sprintf("203.0.113.%d", 10+i)), fmt.Sprintf("user%d", i), goodPW); err != nil {
+		if _, _, err := e.svc.Register(ctx, netip.MustParseAddr(fmt.Sprintf("203.0.113.%d", 10+i)), fmt.Sprintf("user%d", i), goodPW, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var rl *RateLimitError
-	if _, _, err := e.svc.Register(ctx, netip.MustParseAddr("203.0.113.99"), "user9", goodPW); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Register(ctx, netip.MustParseAddr("203.0.113.99"), "user9", goodPW, true); !errors.As(err, &rl) {
 		t.Fatalf("got %v, want the fuse", err)
 	}
 }
@@ -226,7 +226,7 @@ func TestRegisterFuse(t *testing.T) {
 func TestLoginSuccess(t *testing.T) {
 	e := setup(t)
 	first := e.register(t, "Olena")
-	s, u, err := e.svc.Login(ctx, addr1, "olena", goodPW, first.Token)
+	s, u, err := e.svc.Login(ctx, addr1, "olena", goodPW, first.Token, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestLoginFailuresLookAlike(t *testing.T) {
 		{"password too long", "olena", strings.Repeat("x", 5000)},
 	}
 	for i, c := range cases {
-		_, _, err := e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)), c.handle, c.password, "")
+		_, _, err := e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)), c.handle, c.password, "", true)
 		if err != ErrInvalidCredentials { //nolint:errorlint // the exact value is the point
 			t.Errorf("%s: got %v, want ErrInvalidCredentials", c.name, err)
 		}
@@ -270,9 +270,9 @@ func TestLoginMalformedInputSkipsTheDatabase(t *testing.T) {
 	e := setup(t)
 	before := e.store.lookups
 	for _, h := range []string{"", "a", "ol ena", "'; drop table users;--", strings.Repeat("a", 64)} {
-		e.svc.Login(ctx, addr1, h, goodPW, "")
+		e.svc.Login(ctx, addr1, h, goodPW, "", true)
 	}
-	e.svc.Login(ctx, addr1, "olena", strings.Repeat("p", 129), "")
+	e.svc.Login(ctx, addr1, "olena", strings.Repeat("p", 129), "", true)
 	if e.store.lookups != before {
 		t.Fatalf("%d lookups for input that cannot be a login", e.store.lookups-before)
 	}
@@ -285,14 +285,14 @@ func TestLoginUnknownNameCostsAsMuchAsWrongPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := NewService(Options{Store: st, Hasher: h, Policy: DefaultSessionPolicy, Limits: DefaultLimits})
-	if _, _, err := svc.Register(ctx, addr1, "Olena", goodPW); err != nil {
+	if _, _, err := svc.Register(ctx, addr1, "Olena", goodPW, true); err != nil {
 		t.Fatal(err)
 	}
 	measure := func(handle string) time.Duration {
 		best := time.Hour
 		for i := range 3 {
 			start := time.Now()
-			svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+50)), handle, "wrong password!", "")
+			svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+50)), handle, "wrong password!", "", true)
 			best = min(best, time.Since(start))
 		}
 		return best
@@ -310,7 +310,7 @@ func TestLoginUpgradesOldHash(t *testing.T) {
 	if _, err := e.store.CreateUser(ctx, "Olena", hash, NewSession{TokenHash: make([]byte, 32), Now: e.clk.Now(), ExpiresAt: e.clk.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.svc.Login(ctx, addr1, "Olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, addr1, "Olena", goodPW, "", true); err != nil {
 		t.Fatal(err)
 	}
 	got := e.store.user("Olena").PasswordHash
@@ -324,18 +324,18 @@ func TestLoginPairLimit(t *testing.T) {
 	e.register(t, "Olena")
 	var rl *RateLimitError
 	for i := range 10 {
-		if _, _, err := e.svc.Login(ctx, addr1, "olena", "wrong password!", ""); err != ErrInvalidCredentials { //nolint:errorlint
+		if _, _, err := e.svc.Login(ctx, addr1, "olena", "wrong password!", "", true); err != ErrInvalidCredentials { //nolint:errorlint
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
-	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, ""); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, "", true); !errors.As(err, &rl) {
 		t.Fatalf("the eleventh attempt must be refused even with the right password, got %v", err)
 	}
-	if _, _, err := e.svc.Login(ctx, addr2, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, addr2, "olena", goodPW, "", true); err != nil {
 		t.Fatalf("the owner from another address must get in: %v", err)
 	}
 	e.clk.Advance(time.Minute)
-	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, "", true); err != nil {
 		t.Fatalf("the limit must pass with time: %v", err)
 	}
 }
@@ -347,7 +347,7 @@ func TestLoginOneAddressManyNames(t *testing.T) {
 	var rl *RateLimitError
 	var refused int
 	for i := range 30 {
-		_, _, err := e.svc.Login(ctx, addr1, fmt.Sprintf("name%d", i), "guess-password", "")
+		_, _, err := e.svc.Login(ctx, addr1, fmt.Sprintf("name%d", i), "guess-password", "", true)
 		if errors.As(err, &rl) {
 			refused++
 		}
@@ -364,10 +364,10 @@ func TestLoginFailuresPerAddressAreNotForgivenBySuccess(t *testing.T) {
 	e.register(t, "Olena")
 	var rl *RateLimitError
 	for i := range 5 {
-		e.svc.Login(ctx, addr1, fmt.Sprintf("guess%d", i), "guess-password", "")
+		e.svc.Login(ctx, addr1, fmt.Sprintf("guess%d", i), "guess-password", "", true)
 	}
 	// Logging in as oneself does not wipe the counter of the address.
-	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, ""); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, "", true); !errors.As(err, &rl) {
 		t.Fatalf("after five failures the address is blocked, got %v", err)
 	}
 }
@@ -378,18 +378,18 @@ func TestLoginPausesAfterManyFailuresOnOneName(t *testing.T) {
 	e.register(t, "Olena")
 	for i := range 11 {
 		// Many addresses: the pair and address limits stay out of the way.
-		e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)), "olena", "wrong password!", "")
+		e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("192.0.2.%d", i+1)), "olena", "wrong password!", "", true)
 	}
 	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 	// The owner is slowed down, not locked out: the request waits and gives up with the caller.
-	_, _, err := e.svc.Login(short, netip.MustParseAddr("192.0.2.200"), "olena", goodPW, "")
+	_, _, err := e.svc.Login(short, netip.MustParseAddr("192.0.2.200"), "olena", goodPW, "", true)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want the pause to outlast a 100 ms context", err)
 	}
 	long, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if _, _, err := e.svc.Login(long, netip.MustParseAddr("192.0.2.201"), "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(long, netip.MustParseAddr("192.0.2.201"), "olena", goodPW, "", true); err != nil {
 		t.Fatalf("the owner must get in after the pause: %v", err)
 	}
 }
@@ -460,7 +460,7 @@ func TestStaffSessionsAreShorter(t *testing.T) {
 	e := setup(t)
 	e.register(t, "Boss")
 	e.store.set("Boss", func(u *fakeUser) { u.Role = "admin" })
-	s, _, err := e.svc.Login(ctx, addr1, "Boss", goodPW, "")
+	s, _, err := e.svc.Login(ctx, addr1, "Boss", goodPW, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,8 +516,8 @@ func TestLogoutEndsTheSession(t *testing.T) {
 func TestRevokeAll(t *testing.T) {
 	e := setup(t)
 	e.register(t, "Olena")
-	a, _, _ := e.svc.Login(ctx, addr1, "Olena", goodPW, "")
-	b, _, _ := e.svc.Login(ctx, addr2, "Olena", goodPW, "")
+	a, _, _ := e.svc.Login(ctx, addr1, "Olena", goodPW, "", true)
+	b, _, _ := e.svc.Login(ctx, addr2, "Olena", goodPW, "", true)
 	id := e.store.user("Olena").ID
 	if err := e.svc.RevokeAll(ctx, id); err != nil {
 		t.Fatal(err)
@@ -537,7 +537,7 @@ func TestSessionsPerUserAreCapped(t *testing.T) {
 	var tokens []string
 	for i := range MaxSessions + 3 {
 		e.clk.Advance(time.Second)
-		s, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, "")
+		s, _, err := e.svc.Login(ctx, addr1, "olena", goodPW, "", true)
 		if err != nil {
 			t.Fatalf("login %d: %v", i, err)
 		}
@@ -557,7 +557,7 @@ func TestSessionsPerUserAreCapped(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	e := setup(t)
 	first := e.register(t, "Olena")
-	here, _, _ := e.svc.Login(ctx, addr1, "Olena", goodPW, "")
+	here, _, _ := e.svc.Login(ctx, addr1, "Olena", goodPW, "", true)
 	id := e.store.user("Olena").ID
 	hereHash, _ := hashToken(here.Token)
 	_ = hereHash
@@ -571,10 +571,10 @@ func TestChangePassword(t *testing.T) {
 	if _, err := e.svc.Authenticate(ctx, first.Token); !errors.Is(err, ErrNoSession) {
 		t.Fatal("other sessions must end when the password changes")
 	}
-	if _, _, err := e.svc.Login(ctx, addr2, "Olena", goodPW, ""); err != ErrInvalidCredentials { //nolint:errorlint
+	if _, _, err := e.svc.Login(ctx, addr2, "Olena", goodPW, "", true); err != ErrInvalidCredentials { //nolint:errorlint
 		t.Fatalf("the old password must stop working, got %v", err)
 	}
-	if _, _, err := e.svc.Login(ctx, addr2, "Olena", "a brand new password", ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, addr2, "Olena", "a brand new password", "", true); err != nil {
 		t.Fatalf("the new password must work: %v", err)
 	}
 }
@@ -592,7 +592,7 @@ func TestChangePasswordRefusals(t *testing.T) {
 	if err := e.svc.ChangePassword(ctx, 9999, s.Token, goodPW, "a brand new password"); err != ErrInvalidCredentials { //nolint:errorlint
 		t.Fatalf("unknown account: %v", err)
 	}
-	if _, _, err := e.svc.Login(ctx, addr2, "Olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, addr2, "Olena", goodPW, "", true); err != nil {
 		t.Fatalf("a refused change must leave the password alone: %v", err)
 	}
 }
@@ -655,7 +655,7 @@ func TestMaintainRemovesStaleSessions(t *testing.T) {
 func TestNoPlaintextAnywhere(t *testing.T) {
 	e := setup(t)
 	e.register(t, "Olena")
-	e.svc.Login(ctx, addr1, "Olena", goodPW, "")
+	e.svc.Login(ctx, addr1, "Olena", goodPW, "", true)
 	e.store.mu.Lock()
 	defer e.store.mu.Unlock()
 	for _, u := range e.store.users {
@@ -672,13 +672,13 @@ func TestOwnerIsNotLockedOutByStrangers(t *testing.T) {
 	e := setupWith(t, roomy)
 	e.register(t, "Olena")
 	home := netip.MustParseAddr("192.0.2.77")
-	if _, _, err := e.svc.Login(ctx, home, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, home, "olena", goodPW, "", true); err != nil {
 		t.Fatal(err)
 	}
 
 	// The attack: many wrong guesses, and several of them waiting at once.
 	for i := range 11 {
-		e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("198.18.0.%d", i+1)), "olena", "wrong password!", "")
+		e.svc.Login(ctx, netip.MustParseAddr(fmt.Sprintf("198.18.0.%d", i+1)), "olena", "wrong password!", "", true)
 	}
 	var wg sync.WaitGroup
 	for i := range 3 {
@@ -687,7 +687,7 @@ func TestOwnerIsNotLockedOutByStrangers(t *testing.T) {
 			defer wg.Done()
 			c, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
-			e.svc.Login(c, netip.MustParseAddr(fmt.Sprintf("198.19.0.%d", i+1)), "olena", "wrong password!", "")
+			e.svc.Login(c, netip.MustParseAddr(fmt.Sprintf("198.19.0.%d", i+1)), "olena", "wrong password!", "", true)
 		}()
 	}
 	time.Sleep(150 * time.Millisecond) // the three are now waiting
@@ -695,12 +695,12 @@ func TestOwnerIsNotLockedOutByStrangers(t *testing.T) {
 	// A stranger with the right password is still held back: only known addresses skip the pause.
 	c, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if _, _, err := e.svc.Login(c, netip.MustParseAddr("198.51.100.99"), "olena", goodPW, ""); err == nil {
+	if _, _, err := e.svc.Login(c, netip.MustParseAddr("198.51.100.99"), "olena", goodPW, "", true); err == nil {
 		t.Error("an unknown address must not skip the pause")
 	}
 
 	start := time.Now()
-	if _, _, err := e.svc.Login(ctx, home, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, home, "olena", goodPW, "", true); err != nil {
 		t.Fatalf("the owner, from an address they have used, got %v", err)
 	}
 	if time.Since(start) > 400*time.Millisecond {
@@ -717,17 +717,17 @@ func TestClassmatesSurviveAGuessingNeighbour(t *testing.T) {
 	e.register(t, "Olena")
 	e.register(t, "Taras")
 	school := netip.MustParseAddr("192.0.2.50")
-	if _, _, err := e.svc.Login(ctx, school, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, school, "olena", goodPW, "", true); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 6 {
-		e.svc.Login(ctx, school, fmt.Sprintf("guess%d", i), "guess-password", "")
+		e.svc.Login(ctx, school, fmt.Sprintf("guess%d", i), "guess-password", "", true)
 	}
 	var rl *RateLimitError
-	if _, _, err := e.svc.Login(ctx, school, "taras", goodPW, ""); !errors.As(err, &rl) {
+	if _, _, err := e.svc.Login(ctx, school, "taras", goodPW, "", true); !errors.As(err, &rl) {
 		t.Fatalf("a name never seen from this address stays blocked, got %v", err)
 	}
-	if _, _, err := e.svc.Login(ctx, school, "olena", goodPW, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, school, "olena", goodPW, "", true); err != nil {
 		t.Fatalf("a pupil who signed in from the school before must get in: %v", err)
 	}
 }

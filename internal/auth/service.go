@@ -72,6 +72,8 @@ type Options struct {
 type Session struct {
 	Token     string
 	ExpiresAt time.Time
+	// Persistent is true when the browser should keep the cookie after it is closed.
+	Persistent bool
 }
 
 // Identity is the signed-in user as the pages see it.
@@ -123,7 +125,7 @@ func NewService(o Options) *Service {
 // Register makes an account and signs it in. The caller checks the fields first
 // to show every problem at once; the checks are repeated here because this is
 // where the rules live.
-func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, password string) (Session, User, error) {
+func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, password string, remember bool) (Session, User, error) {
 	ak := addrKey(addr)
 	if ok, retry := s.registerAddr.Allow(ak); !ok {
 		return Session{}, User{}, s.limited("register", ak, retry)
@@ -145,7 +147,7 @@ func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, passwor
 	if err != nil {
 		return Session{}, User{}, err
 	}
-	token, ns, err := s.newSession("student")
+	token, ns, err := s.newSession("student", remember)
 	if err != nil {
 		return Session{}, User{}, err
 	}
@@ -153,12 +155,12 @@ func (s *Service) Register(ctx context.Context, addr netip.Addr, handle, passwor
 	if err != nil {
 		return Session{}, User{}, err
 	}
-	return Session{Token: token, ExpiresAt: ns.ExpiresAt}, u, nil
+	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered("student", remember)}, u, nil
 }
 
 // Login checks a password and starts a session. previous is the token the
 // browser sent, if any: it is ended, so a session id never survives a login.
-func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, previous string) (Session, User, error) {
+func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, previous string, remember bool) (Session, User, error) {
 	ak := addrKey(addr)
 	// Anything that cannot be a login is refused before it costs a query or a hash.
 	// The name is known only for text that looks like one.
@@ -223,7 +225,7 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 		return fail()
 	}
 
-	token, ns, err := s.newSession(acc.Role)
+	token, ns, err := s.newSession(acc.Role, remember)
 	if err != nil {
 		return Session{}, User{}, err
 	}
@@ -244,7 +246,7 @@ func (s *Service) Login(ctx context.Context, addr netip.Addr, handle, password, 
 			s.log.Warn("ending the previous session", "error", err)
 		}
 	}
-	return Session{Token: token, ExpiresAt: ns.ExpiresAt}, acc.User, nil
+	return Session{Token: token, ExpiresAt: ns.ExpiresAt, Persistent: remembered(acc.Role, remember)}, acc.User, nil
 }
 
 // upgradeHash stores the password again with the current settings. A failure
@@ -405,13 +407,17 @@ func (s *Service) Maintain(ctx context.Context, every time.Duration) {
 	}
 }
 
-func (s *Service) newSession(role string) (token string, ns NewSession, err error) {
+func (s *Service) newSession(role string, remember bool) (token string, ns NewSession, err error) {
 	token, hash, err := newToken()
 	if err != nil {
 		return "", NewSession{}, fmt.Errorf("session token: %w", err)
 	}
 	now := s.now()
-	return token, NewSession{TokenHash: hash, Now: now, ExpiresAt: now.Add(s.policy.For(role).Absolute)}, nil
+	life := s.policy.For(role).Absolute
+	if once := s.policy.Once; role == "student" && !remember && once > 0 && once < life {
+		life = once
+	}
+	return token, NewSession{TokenHash: hash, Now: now, ExpiresAt: now.Add(life)}, nil
 }
 
 func (s *Service) limited(what, addr string, retry time.Duration) error {

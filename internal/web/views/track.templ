@@ -81,7 +81,9 @@ templ taskRows(p Page, items []CatalogItem) {
 				@stateMark(p, t.Status)
 				<span class="grow"><a class="title" href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></span>
 				<span class={ "diff diff-" + strconv.Itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.T("task.diff." + strconv.Itoa(t.Difficulty)) }</span>
-				<span class="chip num">{ p.ShortPoints(t.Points) }</span>
+				if t.Points > 0 {
+					<span class="chip num">{ p.ShortPoints(t.Points) }</span>
+				}
 			</li>
 		}
 	</ul>

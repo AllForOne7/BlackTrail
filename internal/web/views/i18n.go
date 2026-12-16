@@ -37,12 +37,14 @@ func (p Page) Asset(name string) string {
 // AuthForm is what the sign-up and sign-in forms show. Texts are keys, and the
 // password is never part of it: it is not sent back to the browser.
 type AuthForm struct {
-	Next    string
-	Handle  string
-	Errors  map[string]string // field name to text key
-	Banner  string            // text key of the message above the form
-	Kind    string            // "err", "warn" or "ok"
-	Seconds int               // for the rate limit message
+	Next   string
+	Handle string
+	// Remember keeps the checkbox ticked when the form comes back with an error.
+	Remember bool
+	Errors   map[string]string // field name to text key
+	Banner   string            // text key of the message above the form
+	Kind     string            // "err", "warn" or "ok"
+	Seconds  int               // for the rate limit message
 }
 
 // T returns the text for key in the language of the page. A missing key shows
@@ -142,19 +144,21 @@ var Texts = map[string]map[string]string{
 		"forgot.text":             "Ми не зберігаємо email, тому надіслати посилання не можемо. Напишіть адміністратору платформи: він видасть тимчасовий пароль, який потрібно буде змінити після входу.",
 		"nav.logout":              "Вийти",
 		"nav.account":             "Мій кабінет",
-		"auth.handle":             "Нік",
-		"auth.handle.help":        "3–32 символи: латиниця, цифри, _ . -  Нік бачать усі, змінити його самому не можна.",
+		"auth.handle":             "Логін",
+		"auth.handle.help":        "3–32 символи: латиниця, цифри, _ . -  Логін бачать усі, змінити його самому не можна.",
 		"auth.password":           "Пароль",
 		"auth.password.help":      "Щонайменше 8 символів.",
-		"auth.required":           "Введіть нік і пароль",
-		"err.handle.invalid":      "Нік: 3–32 символи — латиниця, цифри, _ . -",
-		"err.handle.taken":        "Цей нік недоступний, оберіть інший",
+		"auth.remember":           "Запам’ятати мене",
+		"auth.remember.help":      "Лише для учнів: автори й адміністратори входять заново після закриття браузера.",
+		"auth.required":           "Введіть логін і пароль",
+		"err.handle.invalid":      "Логін: 3–32 символи — латиниця, цифри, _ . -",
+		"err.handle.taken":        "Цей логін недоступний, оберіть інший",
 		"err.password.short":      "Щонайменше 8 символів",
 		"err.password.long":       "Не більше 128 символів",
 		"err.password.chars":      "Пароль містить недопустимі символи",
-		"err.password.same":       "Пароль не повинен збігатися з ніком",
+		"err.password.same":       "Пароль не повинен збігатися з логіном",
 		"register.title":          "Реєстрація",
-		"register.lead":           "Тільки нік і пароль. Email не питаємо.",
+		"register.lead":           "Тільки логін і пароль. Email не питаємо.",
 		"register.submit":         "Створити акаунт",
 		"register.busy":           "Створюємо…",
 		"register.have":           "Вже є акаунт?",
@@ -162,7 +166,7 @@ var Texts = map[string]map[string]string{
 		"login.lead":              "Після входу повернетесь туди, звідки прийшли.",
 		"login.submit":            "Увійти",
 		"login.busy":              "Перевіряємо…",
-		"login.wrong":             "Невірний нік або пароль.",
+		"login.wrong":             "Невірний логін або пароль.",
 		"login.expired":           "Сесію завершено. Увійдіть знову.",
 		"login.forgot":            "Забули пароль?",
 		"login.create":            "Створити акаунт",
@@ -236,19 +240,21 @@ var Texts = map[string]map[string]string{
 		"forgot.text":             "We do not store email, so we cannot send a link. Write to the platform administrator: they will give you a temporary password that you must change after signing in.",
 		"nav.logout":              "Sign out",
 		"nav.account":             "My account",
-		"auth.handle":             "Handle",
-		"auth.handle.help":        "3–32 characters: Latin letters, digits, _ . -  Everyone sees your handle, and you cannot change it yourself.",
+		"auth.handle":             "Login",
+		"auth.handle.help":        "3–32 characters: Latin letters, digits, _ . -  Everyone sees your login, and you cannot change it yourself.",
 		"auth.password":           "Password",
 		"auth.password.help":      "At least 8 characters.",
-		"auth.required":           "Enter a handle and a password",
-		"err.handle.invalid":      "Handle: 3–32 characters — Latin letters, digits, _ . -",
-		"err.handle.taken":        "This handle is not available, choose another",
+		"auth.remember":           "Remember me",
+		"auth.remember.help":      "For students only: authors and administrators sign in again after closing the browser.",
+		"auth.required":           "Enter a login and a password",
+		"err.handle.invalid":      "Login: 3–32 characters — Latin letters, digits, _ . -",
+		"err.handle.taken":        "This login is not available, choose another",
 		"err.password.short":      "At least 8 characters",
 		"err.password.long":       "No more than 128 characters",
 		"err.password.chars":      "The password has characters that are not allowed",
-		"err.password.same":       "The password must differ from the handle",
+		"err.password.same":       "The password must differ from the login",
 		"register.title":          "Sign up",
-		"register.lead":           "Just a handle and a password. We do not ask for email.",
+		"register.lead":           "Just a login and a password. We do not ask for email.",
 		"register.submit":         "Create account",
 		"register.busy":           "Creating…",
 		"register.have":           "Already have an account?",
@@ -256,7 +262,7 @@ var Texts = map[string]map[string]string{
 		"login.lead":              "After signing in you return to where you came from.",
 		"login.submit":            "Sign in",
 		"login.busy":              "Checking…",
-		"login.wrong":             "Wrong handle or password.",
+		"login.wrong":             "Wrong login or password.",
 		"login.expired":           "Your session has ended. Sign in again.",
 		"login.forgot":            "Forgot your password?",
 		"login.create":            "Create an account",

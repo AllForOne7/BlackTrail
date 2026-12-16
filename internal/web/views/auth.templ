@@ -10,10 +10,11 @@ templ Register(p Page, f AuthForm) {
 					<p class="muted small">{ p.T("register.lead") }</p>
 				</div>
 				@banner(p, f)
-				<form method="post" action="/register" class="stack" novalidate data-once>
+				<form method="post" action="/register" class="stack" autocomplete="off" novalidate data-once>
 					<input type="hidden" name="next" value={ f.Next }/>
 					@handleField(p, f, true)
 					@passwordField(p, f, "new-password", true)
+					@rememberField(p, f)
 					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("register.busy") }>{ p.T("register.submit") }</button>
 				</form>
 				<p class="small">{ p.T("register.have") } <a href={ templ.SafeURL(withNext("/login", f.Next)) }>{ p.T("nav.login") }</a></p>
@@ -32,10 +33,11 @@ templ Login(p Page, f AuthForm) {
 					<p class="muted small">{ p.T("login.lead") }</p>
 				</div>
 				@banner(p, f)
-				<form method="post" action="/login" class="stack" novalidate data-once>
+				<form method="post" action="/login" class="stack" autocomplete="off" novalidate data-once>
 					<input type="hidden" name="next" value={ f.Next }/>
 					@handleField(p, f, false)
-					@passwordField(p, f, "current-password", false)
+					@passwordField(p, f, "new-password", false)
+					@rememberField(p, f)
 					<button class="btn btn-primary btn-block" type="submit" data-busy={ p.T("login.busy") }>{ p.T("login.submit") }</button>
 				</form>
 				<p class="small row between"><a href="/forgot">{ p.T("login.forgot") }</a><a href={ templ.SafeURL(withNext("/register", f.Next)) }>{ p.T("login.create") }</a></p>
@@ -70,7 +72,7 @@ templ handleField(p Page, f AuthForm, withHelp bool) {
 			id="handle"
 			name="handle"
 			value={ f.Handle }
-			autocomplete="username"
+			autocomplete="off"
 			autocapitalize="none"
 			spellcheck="false"
 			required
@@ -116,6 +118,23 @@ templ passwordField(p Page, f AuthForm, autocomplete string, withHelp bool) {
 		if f.Errors["password"] != "" {
 			<p class="error" id="password-e"><span aria-hidden="true">✕</span> { p.T(f.Errors["password"]) }</p>
 		}
+	</div>
+}
+
+// rememberField asks to keep the sign-in after the browser is closed.
+templ rememberField(p Page, f AuthForm) {
+	<div>
+		<label class="check">
+			<input
+				type="checkbox"
+				name="remember"
+				value="1"
+				aria-describedby="remember-h"
+				checked?={ f.Remember }
+			/>
+			{ p.T("auth.remember") }
+		</label>
+		<p class="help" id="remember-h">{ p.T("auth.remember.help") }</p>
 	</div>
 }
 

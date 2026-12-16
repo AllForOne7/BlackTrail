@@ -48,8 +48,10 @@ type Lifetime struct {
 // SessionPolicy gives the lifetime by role. Accounts that can change content
 // or other people's accounts get a shorter one.
 type SessionPolicy struct {
-	Student  Lifetime
-	Staff    Lifetime // author and admin
+	Student Lifetime
+	Staff   Lifetime // author and admin
+	// Once is the longest a student's session lasts without "remember me".
+	Once     time.Duration
 	TouchGap time.Duration
 }
 
@@ -57,7 +59,15 @@ type SessionPolicy struct {
 var DefaultSessionPolicy = SessionPolicy{
 	Student:  Lifetime{Idle: 7 * 24 * time.Hour, Absolute: 30 * 24 * time.Hour},
 	Staff:    Lifetime{Idle: 8 * time.Hour, Absolute: 7 * 24 * time.Hour},
+	Once:     24 * time.Hour,
 	TouchGap: 10 * time.Minute,
+}
+
+// remembered tells whether a session of this role survives closing the browser.
+// Only a student may ask for that: the accounts that can change content or other
+// people's accounts are never remembered.
+func remembered(role string, remember bool) bool {
+	return remember && role != "author" && role != "admin"
 }
 
 // For returns the lifetime of a session of a user with the given role.

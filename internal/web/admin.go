@@ -375,7 +375,7 @@ func (s *server) taskForm(ctx context.Context, p views.Page, a editor.Actor, t e
 	}
 	for i, q := range t.Questions {
 		f.Questions = append(f.Questions, views.QuestionRow{N: i, ID: q.ID, PromptUK: q.Prompt.UK, PromptEN: q.Prompt.EN,
-			Points: strconv.Itoa(q.Points), Format: q.Format, HasAnswer: q.HasAnswer, Solves: q.Solves, Remove: q.Remove})
+			Points: strconv.Itoa(q.Points), Format: q.Format, HasAnswer: q.HasAnswer, Answer: q.Answer, Solves: q.Solves, Remove: q.Remove})
 		if !q.Remove {
 			f.TotalPoints += q.Points
 		}
@@ -577,7 +577,7 @@ func (s *server) saveTask(w http.ResponseWriter, r *http.Request, id int64) {
 // person typed is shown again, except the new answers: they are not sent back.
 // found is false when the task is not the person's or does not exist.
 func (s *server) withStoredTask(ctx context.Context, a editor.Actor, t editor.Task, id int64, rawVersion string) (editor.Task, bool) {
-	has := map[int64]bool{}
+	has, answers := map[int64]bool{}, map[int64]string{}
 	t.Status, t.AuthorID = editor.Draft, a.ID
 	if id != 0 {
 		old, err := s.Editor.Task(ctx, a, id)
@@ -585,7 +585,7 @@ func (s *server) withStoredTask(ctx context.Context, a editor.Actor, t editor.Ta
 			return t, false
 		}
 		for _, q := range old.Questions {
-			has[q.ID] = q.HasAnswer
+			has[q.ID], answers[q.ID] = q.HasAnswer, q.Answer
 		}
 		t.Status, t.AuthorID, t.Solvers, t.CreatedAt, t.UpdatedAt, t.AuthorHandle, t.Files = old.Status, old.AuthorID, old.Solvers, old.CreatedAt, parseVersion(rawVersion), old.AuthorHandle, old.Files
 		if old.Status != editor.Draft {
@@ -595,6 +595,7 @@ func (s *server) withStoredTask(ctx context.Context, a editor.Actor, t editor.Ta
 	for i := range t.Questions {
 		t.Questions[i].NewAnswer = ""
 		t.Questions[i].HasAnswer = t.Questions[i].ID != 0 && has[t.Questions[i].ID]
+		t.Questions[i].Answer = answers[t.Questions[i].ID]
 	}
 	return t, true
 }

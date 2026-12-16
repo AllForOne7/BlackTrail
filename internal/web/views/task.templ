@@ -136,7 +136,9 @@ templ Task(p Page, t TaskView) {
 				<h1>{ t.Title }</h1>
 				<div class="row">
 					<span class={ "diff diff-" + strconv.Itoa(t.Difficulty) }><i aria-hidden="true"><b></b><b></b><b></b></i>{ p.difficultyName(t.Difficulty) }</span>
-					<span class="chip num">{ p.Points(t.Total) }</span>
+					if t.QuestionCount > 0 {
+						<span class="chip num">{ p.Points(t.Total) }</span>
+					}
 					if !t.Guest {
 						if t.Passed {
 							<span class="chip chip-ok">✓ { p.T("task.passed") }</span>
@@ -145,7 +147,9 @@ templ Task(p Page, t TaskView) {
 						}
 					}
 				</div>
-				<a class="btn btn-sm to-answer" href="#answer">{ p.T("task.toanswer") } ↓</a>
+				if t.QuestionCount > 0 {
+					<a class="btn btn-sm to-answer" href="#answer">{ p.T("task.toanswer") } ↓</a>
+				}
 				if t.Fallback {
 					<p class="help">† { p.T("task.fallback") }</p>
 				}
@@ -189,7 +193,9 @@ templ Task(p Page, t TaskView) {
 							</div>
 						</section>
 					} else {
-						@questionsCard(p, t)
+						if len(t.Questions) > 0 {
+							@questionsCard(p, t)
+						}
 						if t.Connection != "" || len(t.Files) > 0 {
 							<section class="card stack-sm">
 								if t.Connection != "" {
@@ -225,9 +231,6 @@ templ Task(p Page, t TaskView) {
 templ questionsCard(p Page, t TaskView) {
 	<section class="card" aria-labelledby="answers-h">
 		<h2 class="label label-top" id="answers-h">{ p.T("task.answers") }</h2>
-		if len(t.Questions) == 0 {
-			<p class="small muted">{ p.T("task.noquestions") }</p>
-		}
 		for _, q := range t.Questions {
 			<div class="question" id={ "q" + strconv.FormatInt(q.ID, 10) }>
 				<h3 class="label">{ p.Tf("task.question", q.Number) } · { p.Points(q.Points) }</h3>

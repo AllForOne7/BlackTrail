@@ -166,12 +166,13 @@ func (s *Service) profile(ctx context.Context, acc Account) (Profile, error) {
 			if t.Track != track {
 				continue
 			}
-			tp.Total += len(t.Tasks)
-			tp.Done += t.Done()
+			n, done := t.Gradable(), t.Done()
+			tp.Total += n
+			tp.Done += done
 			switch {
-			case len(t.Tasks) > 0 && t.Done() == len(t.Tasks):
+			case n > 0 && done >= n:
 				p.Finished = append(p.Finished, FinishedTopic{Slug: t.Slug, Track: track, Title: t.Title})
-			case tp.Now == "" && len(t.Tasks) > 0:
+			case tp.Now == "" && n > 0:
 				tp.Now, tp.NowTitle = t.Slug, t.Title
 			}
 		}

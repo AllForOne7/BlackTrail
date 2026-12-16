@@ -14,8 +14,8 @@ import (
 
 // Authenticator is what the pages need from the accounts code.
 type Authenticator interface {
-	Register(ctx context.Context, addr netip.Addr, handle, password string) (auth.Session, auth.User, error)
-	Login(ctx context.Context, addr netip.Addr, handle, password, previous string) (auth.Session, auth.User, error)
+	Register(ctx context.Context, addr netip.Addr, handle, password string, remember bool) (auth.Session, auth.User, error)
+	Login(ctx context.Context, addr netip.Addr, handle, password, previous string, remember bool) (auth.Session, auth.User, error)
 	Logout(ctx context.Context, token string) error
 	Authenticate(ctx context.Context, token string) (auth.Identity, error)
 	ChangePassword(ctx context.Context, userID int64, token, current, next string) error
@@ -54,11 +54,16 @@ func (s *server) sessionToken(r *http.Request) string {
 }
 
 func (s *server) setSession(w http.ResponseWriter, sess auth.Session) {
-	http.SetCookie(w, &http.Cookie{
+	c := &http.Cookie{
 		Name: s.sessionCookieName(), Value: sess.Token, Path: "/",
-		Expires: sess.ExpiresAt, MaxAge: int(time.Until(sess.ExpiresAt).Seconds()),
 		HttpOnly: true, Secure: s.CookieSecure, SameSite: http.SameSiteLaxMode,
-	})
+	}
+	// Without "remember me" the cookie has no date, so the browser drops it when it
+	// is closed. The server ends the session on its own either way.
+	if sess.Persistent {
+		c.Expires, c.MaxAge = sess.ExpiresAt, int(time.Until(sess.ExpiresAt).Seconds())
+	}
+	http.SetCookie(w, c)
 }
 
 func (s *server) clearSession(w http.ResponseWriter) {

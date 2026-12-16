@@ -118,7 +118,8 @@ func TestTaskStatus(t *testing.T) {
 		{CatalogTask{Questions: 1, Solved: 1, Earned: 80}, "done"},
 		// Only an archived question was solved: the task has been started, not finished.
 		{CatalogTask{Questions: 2, Solved: 0, Earned: 25}, "started"},
-		{CatalogTask{Questions: 0}, "new"},
+		// No questions: reading material, neither new nor done.
+		{CatalogTask{Questions: 0}, ""},
 	} {
 		if got := c.t.Status(); got != c.want {
 			t.Errorf("%+v: %s, want %s", c.t, got, c.want)

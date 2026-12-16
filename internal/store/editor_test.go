@@ -143,6 +143,19 @@ func TestEditorTaskLifecycleThroughTheDatabase(t *testing.T) {
 	if _, err := f.svc.Task(ctx, f.olena, tk.ID); !errors.Is(err, editor.ErrNotFound) {
 		t.Errorf("foreign task: %v", err)
 	}
+	// An administrator reads a stored answer; its author does not, and neither gets the stored bytes.
+	if seen, err := f.svc.Task(ctx, f.admin, tk.ID); err != nil || seen.Questions[0].Answer != "42" || seen.Questions[1].Answer != "" || seen.Questions[0].Sealed != nil {
+		t.Errorf("administrator: %+v %v", seen.Questions, err)
+	}
+	if own, err := f.svc.Task(ctx, f.iryna, tk.ID); err != nil || own.Questions[0].Answer != "" || own.Questions[0].Sealed != nil {
+		t.Errorf("author: %+v %v", own.Questions, err)
+	}
+	if tk.Questions[0].Answer != "" || tk.Questions[0].Sealed != nil {
+		t.Errorf("saving gave the author the answer back: %+v", tk.Questions[0])
+	}
+	if f.count(t, "SELECT count(*) FROM questions WHERE answer_sealed IS NOT NULL AND position(convert_to('42', 'UTF8') IN answer_sealed) = 0") != 1 {
+		t.Error("the answer must be stored encrypted")
+	}
 
 	// Publishing needs an answer for every question.
 	if _, err := f.svc.SaveTask(ctx, f.iryna, formOf(tk), tk.UpdatedAt, editor.ActPublish); err == nil {
@@ -156,7 +169,7 @@ func TestEditorTaskLifecycleThroughTheDatabase(t *testing.T) {
 		t.Fatalf("publish: %+v %v", pub, err)
 	}
 	// The stored value is an HMAC that the answer service accepts, and no text of the answer is anywhere.
-	_, stu, err := f.fixture.svc.Register(ctx, addr, "stud", pw)
+	_, stu, err := f.fixture.svc.Register(ctx, addr, "stud", pw, true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -95,6 +95,7 @@ type QuestionRow struct {
 	PromptUK, PromptEN string
 	Points, Format     string
 	HasAnswer          bool
+	Answer             string // readable for administrators only
 	Solves             int
 	Remove             bool
 }

@@ -69,16 +69,17 @@ type HintReveal struct {
 }
 
 type Question struct {
-	ID         int64
-	TaskID     int64
-	Position   int32
-	PromptEn   string
-	PromptUk   string
-	AnswerMac  []byte
-	Points     int32
-	FormatHint string
-	ArchivedAt *time.Time
-	CreatedAt  time.Time
+	ID           int64
+	TaskID       int64
+	Position     int32
+	PromptEn     string
+	PromptUk     string
+	AnswerMac    []byte
+	Points       int32
+	FormatHint   string
+	ArchivedAt   *time.Time
+	CreatedAt    time.Time
+	AnswerSealed []byte
 }
 
 type Session struct {

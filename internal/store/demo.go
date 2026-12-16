@@ -107,8 +107,12 @@ func (s *Store) SeedDemo(ctx context.Context, key []byte, dataDir, actor string)
 			if err != nil {
 				return false, fmt.Errorf("creating a demo question: %w", err)
 			}
-			if _, err = tx.Exec(ctx, `UPDATE questions SET answer_mac = $2 WHERE id = $1`,
-				qid, learn.AnswerMAC(key, qid, DemoAnswers[q.key])); err != nil {
+			sealed, serr := learn.SealAnswer(key, qid, DemoAnswers[q.key])
+			if serr != nil {
+				return false, fmt.Errorf("sealing a demo answer: %w", serr)
+			}
+			if _, err = tx.Exec(ctx, `UPDATE questions SET answer_mac = $2, answer_sealed = $3 WHERE id = $1`,
+				qid, learn.AnswerMAC(key, qid, DemoAnswers[q.key]), sealed); err != nil {
 				return false, fmt.Errorf("storing a demo answer: %w", err)
 			}
 		}

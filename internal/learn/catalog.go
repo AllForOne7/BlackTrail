@@ -26,9 +26,12 @@ type CatalogTask struct {
 	Earned     int
 }
 
-// Status of a task for one person: "new", "started" or "done". A guest has none.
+// Status of a task for one person: "new", "started" or "done". A guest and a task
+// without questions have none.
 func (t CatalogTask) Status() string {
 	switch {
+	case t.Questions == 0 && t.Earned == 0:
+		return "" // reading only: there is nothing to start or to finish
 	case t.Questions > 0 && t.Solved >= t.Questions:
 		return "done"
 	case t.Solved > 0 || t.Earned > 0:

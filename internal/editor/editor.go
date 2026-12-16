@@ -88,8 +88,9 @@ type Topic struct {
 	Tasks, Articles int
 }
 
-// Question is a question of a task. The stored answer is never here: HasAnswer
-// only says that there is one, and NewAnswer is what the author typed now.
+// Question is a question of a task. HasAnswer says that an answer is stored and
+// NewAnswer is what the author typed now. Answer is the stored one in readable
+// form: the service fills it for administrators only.
 type Question struct {
 	ID        int64
 	Prompt    learn.Text
@@ -99,7 +100,14 @@ type Question struct {
 	Solves    int
 	NewAnswer string
 	Remove    bool
+	Answer    string
+	// Sealed is the encrypted answer as stored; it does not leave the service.
+	Sealed []byte
 }
+
+// Secret makes the two values stored for an answer: the one it is checked
+// against and the encrypted copy an administrator can read.
+type Secret func(questionID int64, answer string) (mac, sealed []byte, err error)
 
 // Hint is a hint of a task.
 type Hint struct {
@@ -206,8 +214,8 @@ type Store interface {
 	Tasks(ctx context.Context, f TaskFilter, owner int64, limit, offset int) ([]TaskRow, int, error)
 	Task(ctx context.Context, id int64) (Task, error)
 	// SaveTask creates or replaces a task with its questions and hints. mac gives
-	// the value stored for an answer.
-	SaveTask(ctx context.Context, t Task, expected time.Time, mac func(questionID int64, answer string) []byte, a Actor, au Audit) (Task, error)
+	// the values stored for an answer.
+	SaveTask(ctx context.Context, t Task, expected time.Time, secret Secret, a Actor, au Audit) (Task, error)
 	SetTaskStatus(ctx context.Context, id int64, status string, expected time.Time, a Actor, au Audit) (Task, error)
 	// DeleteTask removes a draft that nobody has solved; ErrBusy otherwise.
 	DeleteTask(ctx context.Context, id int64, expected time.Time, a Actor, au Audit) error
@@ -236,7 +244,8 @@ type Store interface {
 // Options are the dependencies of Service.
 type Options struct {
 	Store Store
-	// Key keys the HMAC of the answers; it is the one the answers are checked with.
+	// Key keys the HMAC of the answers, which they are checked with, and the
+	// encrypted copy administrators read.
 	Key []byte
 	Now func() time.Time
 }
@@ -415,7 +424,24 @@ func (s *Service) Task(ctx context.Context, a Actor, id int64) (Task, error) {
 	if !a.May(t.AuthorID) {
 		return Task{}, ErrNotFound
 	}
+	s.reveal(a, &t)
 	return t, nil
+}
+
+// reveal makes the stored answers readable for an administrator and drops the
+// encrypted values for everybody. An answer that does not open (another key)
+// stays unreadable; checking it fails in the same way.
+func (s *Service) reveal(a Actor, t *Task) {
+	for i := range t.Questions {
+		q := &t.Questions[i]
+		q.Answer = ""
+		if a.Admin() && q.Sealed != nil {
+			if answer, err := learn.OpenAnswer(s.key, q.ID, q.Sealed); err == nil {
+				q.Answer = answer
+			}
+		}
+		q.Sealed = nil
+	}
 }
 
 // Check is one line of the list of what a task still needs before publishing.
@@ -442,8 +468,8 @@ func Checklist(t Task) []Check {
 		{Key: "ed.check.topic", OK: t.TopicID != 0},
 		{Key: "ed.check.title", OK: !empty(clean(t.Title))},
 		{Key: "ed.check.body", OK: !empty(clean(t.Body))},
-		{Key: "ed.check.questions", OK: live > 0},
-		{Key: "ed.check.answers", OK: live > 0 && withAnswer == live},
+		{Key: "ed.check.questions", OK: live > 0, Warn: true},
+		{Key: "ed.check.answers", OK: withAnswer == live},
 		{Key: "ed.check.en", OK: clean(t.Title).EN != "" && clean(t.Body).EN != "", Warn: true},
 		{Key: "ed.check.uk", OK: clean(t.Title).UK != "" && clean(t.Body).UK != "", Warn: true},
 	}
@@ -532,11 +558,15 @@ func (s *Service) SaveTask(ctx context.Context, a Actor, t Task, expected time.T
 		changed = changed || strings.TrimSpace(q.NewAnswer) != ""
 	}
 	au.Details = map[string]any{"slug": t.Slug, "title": first(t.Title), "status": t.Status, "answers_changed": changed}
-	mac := func(qid int64, answer string) []byte { return learn.AnswerMAC(s.key, qid, answer) }
-	out, err := s.store.SaveTask(ctx, t, expected, mac, a, au)
+	secret := func(qid int64, answer string) ([]byte, []byte, error) {
+		sealed, err := learn.SealAnswer(s.key, qid, answer)
+		return learn.AnswerMAC(s.key, qid, answer), sealed, err
+	}
+	out, err := s.store.SaveTask(ctx, t, expected, secret, a, au)
 	if errors.Is(err, ErrSlugTaken) {
 		return Task{}, &ValidationError{Problems{"slug": "ed.err.slugtaken"}}
 	}
+	s.reveal(a, &out)
 	return out, err
 }
 
@@ -637,9 +667,6 @@ func validateTask(t Task, topics []Topic, old Task) Problems {
 		case strings.TrimSpace(ans) == "" && !q.HasAnswer && publish:
 			p[k+"answer"] = "ed.err.noanswer"
 		}
-	}
-	if publish && live == 0 {
-		p["questions"] = "ed.err.noquestion"
 	}
 	for i, h := range t.Hints {
 		switch {

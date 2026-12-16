@@ -56,6 +56,7 @@ FROM tasks, (VALUES (1, 40), (2, 60)) AS v(position, points) WHERE slug = 'backu
 INSERT INTO questions (task_id, points) SELECT id, 10 FROM tasks WHERE slug = 'draft-one';
 SELECT expect_error('zero points', $q$UPDATE questions SET points = 0$q$);
 SELECT expect_error('short mac', $q$UPDATE questions SET answer_mac = '\x00'$q$);
+SELECT expect_error('short sealed answer', $q$UPDATE questions SET answer_sealed = '\x00'$q$);
 
 INSERT INTO hints (task_id, text_uk) SELECT id, 'hint' FROM tasks;
 INSERT INTO task_files (task_id, name, size, storage_key) SELECT id, 'headers.txt', 2048, md5(slug) FROM tasks;

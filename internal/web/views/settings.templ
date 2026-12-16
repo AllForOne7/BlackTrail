@@ -80,7 +80,7 @@ templ Settings(p Page, f SettingsForm) {
 						<form method="post" action="/me/delete" class="stack-sm" novalidate data-once>
 							<div class="field">
 								<label for="del-pass">{ p.T("settings.delete.password") }</label>
-								<input class="input" id="del-pass" name="password" type="password" autocomplete="current-password" maxlength="256" required/>
+								<input class="input" id="del-pass" name="password" type="password" autocomplete="new-password" maxlength="256" required/>
 								if f.Errors["delete_password"] != "" {
 									<p class="error"><span aria-hidden="true">✕</span> { p.T(f.Errors["delete_password"]) }</p>
 								}
@@ -119,7 +119,7 @@ templ PasswordPage(p Page, f PasswordForm) {
 							id="current"
 							name="current"
 							type="password"
-							autocomplete="current-password"
+							autocomplete="new-password"
 							required
 							if f.Errors["current"] != "" {
 								aria-invalid="true"

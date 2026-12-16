@@ -195,7 +195,7 @@ func TestCreateShowsThePasswordOnceAndKeepsItOutOfTheAddress(t *testing.T) {
 		status int
 		text   string
 	}{
-		"invalid": {people.ErrHandle, 422, "Нік: 3–32"},
+		"invalid": {people.ErrHandle, 422, "Логін: 3–32"},
 		"taken":   {people.ErrHandleTaken, 409, "недоступний"},
 		"role":    {people.ErrRole, 422, "Невідома роль"},
 	} {
@@ -277,7 +277,7 @@ func TestAccountPageAndItsActions(t *testing.T) {
 	}{
 		"self":      {people.ErrSelf, 409, "Свій обліковий запис"},
 		"lastadmin": {people.ErrLastAdmin, 409, "останній активний адміністратор"},
-		"confirm":   {people.ErrConfirm, 422, "Нік не збігається"},
+		"confirm":   {people.ErrConfirm, 422, "Логін не збігається"},
 		"conflict":  {people.ErrConflict, 409, "змінили"},
 		"role":      {people.ErrRole, 422, "Невідома роль"},
 	} {
@@ -383,7 +383,7 @@ func TestAPersonDeletesTheirOwnAccount(t *testing.T) {
 		t.Errorf("no password: %d", w.Code)
 	}
 	fp.err = people.ErrConfirm
-	if w := call(ts, studentTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"nope"}}); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Нік не збігається") {
+	if w := call(ts, studentTok, "POST", "/me/delete", url.Values{"password": {"pw"}, "confirm": {"nope"}}); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Логін не збігається") {
 		t.Errorf("handle: %d", w.Code)
 	}
 	fp.err = people.ErrLastAdmin

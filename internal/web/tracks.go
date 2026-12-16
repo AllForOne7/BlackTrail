@@ -69,7 +69,7 @@ func topicBlock(p views.Page, t learn.Topic, guest bool, fb *bool) views.TopicBl
 		*fb = *fb || f
 		return text
 	}
-	b := views.TopicBlock{Slug: t.Slug, Title: pick(t.Title), Description: pick(t.Description), Total: len(t.Tasks)}
+	b := views.TopicBlock{Slug: t.Slug, Title: pick(t.Title), Description: pick(t.Description), Total: t.Gradable()}
 	if !guest {
 		b.Done = t.Done()
 	}

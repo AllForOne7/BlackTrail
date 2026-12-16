@@ -162,6 +162,31 @@ func TestTaskFormNeverShowsAStoredAnswer(t *testing.T) {
 	}
 }
 
+func TestTaskFormShowsAnswersToAdministrators(t *testing.T) {
+	stored := editor.Question{ID: 11, Prompt: learn.Text{UK: "Питання"}, Points: 10, HasAnswer: true}
+	fe := &fakeEditing{task: editor.Task{ID: 3, Slug: "t", Difficulty: 2, Status: "draft", AuthorID: 7,
+		Title: learn.Text{UK: "Завдання"}, Questions: []editor.Question{stored}}}
+	ts := newEditorServer(fe)
+
+	body := call(ts, adminTok, "GET", "/admin/tasks/3", nil).Body.String()
+	if !strings.Contains(body, "Переглянути не можна") && !strings.Contains(body, "переглянути не можна") {
+		t.Error("an answer without a readable copy must say so")
+	}
+
+	fe.task.Questions[0].Answer = "ICE{shown}"
+	body = call(ts, adminTok, "GET", "/admin/tasks/3", nil).Body.String()
+	if !strings.Contains(body, "Показати відповідь") || !strings.Contains(body, "ICE{shown}") {
+		t.Error("an administrator must be able to see the answer")
+	}
+
+	// The service leaves Answer empty for an author; the page then says why.
+	fe.task.Questions[0].Answer = ""
+	body = asAuthor(ts, "GET", "/admin/tasks/3", nil).Body.String()
+	if !strings.Contains(body, "лише адміністратори") || strings.Contains(body, "Показати відповідь") {
+		t.Error("an author must not be offered the answer")
+	}
+}
+
 func TestTaskFormParsing(t *testing.T) {
 	fe := &fakeEditing{}
 	ts := newEditorServer(fe)

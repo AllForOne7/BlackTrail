@@ -33,6 +33,7 @@ type fakeAuth struct {
 type fakeCall struct {
 	kind, handle, password, previous string
 	addr                             netip.Addr
+	remember                         bool
 }
 
 func newFakeAuth() *fakeAuth {
@@ -58,20 +59,24 @@ func (f *fakeAuth) session() auth.Session {
 	return auth.Session{Token: f.nextToken, ExpiresAt: time.Now().Add(30 * 24 * time.Hour)}
 }
 
-func (f *fakeAuth) Register(_ context.Context, addr netip.Addr, handle, password string) (auth.Session, auth.User, error) {
-	f.record(fakeCall{kind: "register", addr: addr, handle: handle, password: password})
+func (f *fakeAuth) Register(_ context.Context, addr netip.Addr, handle, password string, remember bool) (auth.Session, auth.User, error) {
+	f.record(fakeCall{kind: "register", addr: addr, handle: handle, password: password, remember: remember})
 	if f.failWith != nil {
 		return auth.Session{}, auth.User{}, f.failWith
 	}
-	return f.session(), auth.User{ID: 1, Handle: handle, Role: "student", Active: true}, nil
+	sess := f.session()
+	sess.Persistent = remember
+	return sess, auth.User{ID: 1, Handle: handle, Role: "student", Active: true}, nil
 }
 
-func (f *fakeAuth) Login(_ context.Context, addr netip.Addr, handle, password, previous string) (auth.Session, auth.User, error) {
-	f.record(fakeCall{kind: "login", addr: addr, handle: handle, password: password, previous: previous})
+func (f *fakeAuth) Login(_ context.Context, addr netip.Addr, handle, password, previous string, remember bool) (auth.Session, auth.User, error) {
+	f.record(fakeCall{kind: "login", addr: addr, handle: handle, password: password, previous: previous, remember: remember})
 	if f.failWith != nil {
 		return auth.Session{}, auth.User{}, f.failWith
 	}
-	return f.session(), auth.User{ID: 1, Handle: handle, Role: "student", Active: true}, nil
+	sess := f.session()
+	sess.Persistent = remember
+	return sess, auth.User{ID: 1, Handle: handle, Role: "student", Active: true}, nil
 }
 
 func (f *fakeAuth) Logout(_ context.Context, token string) error {
@@ -323,8 +328,12 @@ func TestSessionCookie(t *testing.T) {
 	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Secure || c.Value != ts.auth.nextToken {
 		t.Fatalf("cookie %+v", c)
 	}
-	if c.MaxAge <= 0 || c.Expires.IsZero() {
-		t.Fatalf("the cookie must expire: %+v", c)
+	if c.MaxAge != 0 || !c.Expires.IsZero() {
+		t.Fatalf("without \"remember me\" the cookie ends with the browser: %+v", c)
+	}
+	w = ts.do(sameOrigin(post("/login", url.Values{"handle": {"olena"}, "password": {"correct horse"}, "remember": {"1"}})))
+	if c = cookieNamed(w, plainSessionCookie); c == nil || c.MaxAge <= 0 || c.Expires.IsZero() || !ts.auth.last().remember {
+		t.Fatalf("a remembered sign-in keeps the cookie: %+v", c)
 	}
 
 	// With HTTPS: __Host- prefix and Secure; the plain name is not read.
@@ -450,7 +459,7 @@ func TestLoginFailureIsOneAnswer(t *testing.T) {
 	if strip(one.Body.String(), "olena") != strip(two.Body.String(), "nobody") {
 		t.Error("the two answers differ: that would tell which names exist")
 	}
-	if !strings.Contains(one.Body.String(), "Невірний нік або пароль") {
+	if !strings.Contains(one.Body.String(), "Невірний логін або пароль") {
 		t.Error("no message")
 	}
 	if strings.Contains(one.Body.String(), "wrong password") {
@@ -664,17 +673,18 @@ func TestFormsAreAccessible(t *testing.T) {
 	ts := newTestServer(false)
 	for _, path := range []string{"/login", "/register"} {
 		body := ts.do(httptest.NewRequest("GET", path, nil)).Body.String()
-		for _, want := range []string{`<label for="handle">`, `<label for="password">`, `autocomplete="username"`, `type="password"`, `data-once`, `data-busy=`, `<h1>`, "required"} {
+		for _, want := range []string{`<label for="handle">`, `<label for="password">`, `autocomplete="off"`, `name="remember"`, `type="password"`, `data-once`, `data-busy=`, `<h1>`, "required"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: missing %s", path, want)
 			}
 		}
 	}
-	if body := ts.do(httptest.NewRequest("GET", "/register", nil)).Body.String(); !strings.Contains(body, `autocomplete="new-password"`) {
-		t.Error("the sign-up form must ask the password manager for a new password")
-	}
-	if body := ts.do(httptest.NewRequest("GET", "/login", nil)).Body.String(); !strings.Contains(body, `autocomplete="current-password"`) {
-		t.Error("the sign-in form must offer the saved password")
+	// Neither form asks the browser to fill in saved values.
+	for _, path := range []string{"/login", "/register"} {
+		body := ts.do(httptest.NewRequest("GET", path, nil)).Body.String()
+		if !strings.Contains(body, `autocomplete="new-password"`) || strings.Contains(body, `autocomplete="current-password"`) || strings.Contains(body, `autocomplete="username"`) {
+			t.Errorf("%s: saved values must not be filled in", path)
+		}
 	}
 }
 

@@ -370,7 +370,7 @@ func loadTask(ctx context.Context, q querier, id int64) (editor.Task, error) {
 		return t, err
 	}
 	qs, err := q.Query(ctx, `
-		SELECT q.id, q.prompt_en, q.prompt_uk, q.points, q.format_hint, q.answer_mac IS NOT NULL,
+		SELECT q.id, q.prompt_en, q.prompt_uk, q.points, q.format_hint, q.answer_mac IS NOT NULL, q.answer_sealed,
 		       (SELECT count(*) FROM solves s WHERE s.question_id = q.id)::int
 		FROM questions q WHERE q.task_id = $1 AND q.archived_at IS NULL ORDER BY q.position, q.id`, id)
 	if err != nil {
@@ -378,7 +378,7 @@ func loadTask(ctx context.Context, q querier, id int64) (editor.Task, error) {
 	}
 	for qs.Next() {
 		var v editor.Question
-		if err := qs.Scan(&v.ID, &v.Prompt.EN, &v.Prompt.UK, &v.Points, &v.Format, &v.HasAnswer, &v.Solves); err != nil {
+		if err := qs.Scan(&v.ID, &v.Prompt.EN, &v.Prompt.UK, &v.Points, &v.Format, &v.HasAnswer, &v.Sealed, &v.Solves); err != nil {
 			qs.Close()
 			return t, err
 		}
@@ -428,7 +428,7 @@ func (s *EditorStore) Task(ctx context.Context, id int64) (editor.Task, error) {
 }
 
 func (s *EditorStore) SaveTask(ctx context.Context, t editor.Task, expected time.Time,
-	mac func(int64, string) []byte, a editor.Actor, au editor.Audit) (editor.Task, error) {
+	secret editor.Secret, a editor.Actor, au editor.Audit) (editor.Task, error) {
 	var out editor.Task
 	err := s.withTx(ctx, func(tx pgx.Tx) error {
 		id := t.ID
@@ -459,7 +459,7 @@ func (s *EditorStore) SaveTask(ctx context.Context, t editor.Task, expected time
 				return editor.ErrConflict
 			}
 		}
-		if err := saveQuestions(ctx, tx, id, t.Questions, mac); err != nil {
+		if err := saveQuestions(ctx, tx, id, t.Questions, secret); err != nil {
 			return err
 		}
 		if err := saveHints(ctx, tx, id, t.Hints); err != nil {
@@ -485,7 +485,7 @@ func (s *EditorStore) SaveTask(ctx context.Context, t editor.Task, expected time
 
 // saveQuestions writes the questions in the order of the form. A question that
 // somebody has solved is archived instead of deleted: the points stay.
-func saveQuestions(ctx context.Context, tx pgx.Tx, taskID int64, list []editor.Question, mac func(int64, string) []byte) error {
+func saveQuestions(ctx context.Context, tx pgx.Tx, taskID int64, list []editor.Question, secret editor.Secret) error {
 	pos := 0
 	for _, q := range list {
 		id := q.ID
@@ -533,7 +533,11 @@ func saveQuestions(ctx context.Context, tx pgx.Tx, taskID int64, list []editor.Q
 			}
 		}
 		if strings.TrimSpace(q.NewAnswer) != "" {
-			if _, err := tx.Exec(ctx, `UPDATE questions SET answer_mac = $2 WHERE id = $1`, id, mac(id, q.NewAnswer)); err != nil {
+			mac, sealed, err := secret(id, q.NewAnswer)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE questions SET answer_mac = $2, answer_sealed = $3 WHERE id = $1`, id, mac, sealed); err != nil {
 				return err
 			}
 		}

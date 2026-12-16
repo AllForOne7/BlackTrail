@@ -163,7 +163,9 @@ templ Catalog(p Page, c CatalogView) {
 								<li class={ "card task-card", templ.KV("is-done", t.Status == "done"), templ.KV("track-defence", t.Track == "defence") }>
 									<div class="row between">
 										<span class={ "chip", templ.KV("chip-defence", t.Track == "defence"), templ.KV("chip-attack", t.Track != "defence") }>{ trackMark(t.Track) } { t.Topic }</span>
-										<span class="mono small num">{ p.ShortPoints(t.Points) }</span>
+										if t.Points > 0 {
+											<span class="mono small num">{ p.ShortPoints(t.Points) }</span>
+										}
 									</div>
 									<h3><a href={ templ.SafeURL("/tasks/" + t.Slug) }>{ t.Title }</a></h3>
 									if t.Summary != "" {

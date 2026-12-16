@@ -50,7 +50,6 @@ func TestValidateTask(t *testing.T) {
 		"title":       func(t *Task) { t.Title = learn.Text{} },
 		"body":        func(t *Task) { t.Body = learn.Text{} },
 		"topic":       func(t *Task) { t.TopicID = 2 },
-		"questions":   func(t *Task) { t.Questions = nil },
 		"q.0.answer":  func(t *Task) { t.Questions[0].HasAnswer = false },
 		"q.0.points":  func(t *Task) { t.Questions[0].Points = 0 },
 		"q.0.prompt":  func(t *Task) { t.Questions[0].Prompt = learn.Text{} },
@@ -65,6 +64,12 @@ func TestValidateTask(t *testing.T) {
 		if p := validateTask(task, topics, Task{}); p[strings.TrimSpace(field)] == "" {
 			t.Errorf("%s: no problem reported: %v", field, p)
 		}
+	}
+	// Questions are optional: a task without them can be published.
+	reading := okTask()
+	reading.Questions = nil
+	if p := validateTask(reading, topics, Task{}); len(p) != 0 {
+		t.Errorf("a task without questions: %v", p)
 	}
 	// A draft may be saved unfinished, but not with a wrong number.
 	draft := Task{Slug: "a", Difficulty: 1, Status: Draft, Questions: []Question{{Prompt: learn.Text{UK: "Q"}, Points: 3}}}

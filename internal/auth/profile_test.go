@@ -92,7 +92,7 @@ func TestCreateStaffAndFirstSignIn(t *testing.T) {
 	if len(e.store.audit) != 1 || !strings.HasPrefix(e.store.audit[0], "cli user.create") {
 		t.Fatalf("audit %v", e.store.audit)
 	}
-	sess, u, err := e.svc.Login(ctx, addr1, "boss", pw, "")
+	sess, u, err := e.svc.Login(ctx, addr1, "boss", pw, "", true)
 	if err != nil || !u.MustChange {
 		t.Fatalf("login with the temporary password: %v %+v", err, u)
 	}
@@ -141,10 +141,10 @@ func TestResetPasswordEndsSessionsAndDemandsChange(t *testing.T) {
 	if acc.PasswordHash == oldHash || !acc.MustChange {
 		t.Fatal("the password must be replaced and a change demanded")
 	}
-	if _, _, err := e.svc.Login(ctx, netip.MustParseAddr("203.0.113.20"), "olena", goodPW, ""); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := e.svc.Login(ctx, netip.MustParseAddr("203.0.113.20"), "olena", goodPW, "", true); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("the old password must stop working: %v", err)
 	}
-	if _, _, err := e.svc.Login(ctx, netip.MustParseAddr("203.0.113.21"), "olena", pw, ""); err != nil {
+	if _, _, err := e.svc.Login(ctx, netip.MustParseAddr("203.0.113.21"), "olena", pw, "", true); err != nil {
 		t.Fatalf("the temporary password must work: %v", err)
 	}
 	if _, err := e.svc.ResetPassword(ctx, "nobody", "cli"); !errors.Is(err, ErrNotFound) {

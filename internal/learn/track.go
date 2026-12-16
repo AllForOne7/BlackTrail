@@ -25,6 +25,18 @@ type TopicArticle struct {
 	TopicSlug string
 }
 
+// Gradable is the number of tasks that count towards progress: those with
+// questions. A task without them is reading material.
+func (t Topic) Gradable() int {
+	n := 0
+	for _, task := range t.Tasks {
+		if task.Questions > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 // Done is the number of tasks the visitor has finished in the topic.
 func (t Topic) Done() int {
 	n := 0
@@ -102,9 +114,9 @@ func (s *Service) Track(ctx context.Context, track string, userID int64) (TrackP
 			continue
 		}
 		pg.Topics = append(pg.Topics, t)
-		pg.Total += len(t.Tasks)
+		pg.Total += t.Gradable()
 		pg.Done += t.Done()
-		if pg.Now == "" && !pg.Guest && len(t.Tasks) > 0 && t.Done() < len(t.Tasks) {
+		if pg.Now == "" && !pg.Guest && t.Done() < t.Gradable() {
 			pg.Now = t.Slug
 		}
 	}

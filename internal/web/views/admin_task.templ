@@ -223,7 +223,7 @@ templ AdminTaskFormPage(p Page, f TaskForm) {
 						</div>
 						@fieldError(p, "questions-e", f.Errors, "questions")
 						for _, q := range f.Questions {
-							@questionBlock(p, q, f.Errors)
+							@questionBlock(p, q, f.Errors, f.Admin)
 						}
 						<p class="help">{ p.T("ed.questions.help") }</p>
 					</section>
@@ -378,7 +378,7 @@ templ filesCard(p Page, f TaskForm) {
 	</section>
 }
 
-templ questionBlock(p Page, q QuestionRow, errs map[string]string) {
+templ questionBlock(p Page, q QuestionRow, errs map[string]string, admin bool) {
 	<div class="question stack-sm">
 		<div class="row between">
 			<h3>{ p.Tf("ed.question.n", q.N+1) }</h3>
@@ -427,8 +427,18 @@ templ questionBlock(p Page, q QuestionRow, errs map[string]string) {
 					@icon("lock")
 					{ p.T("ed.answer.saved") }
 				</span>
-				<span class="xs muted">{ p.T("ed.answer.hidden") }</span>
+				if !admin {
+					<span class="xs muted">{ p.T("ed.answer.hidden") }</span>
+				} else if q.Answer == "" {
+					<span class="xs muted">{ p.T("ed.answer.unsealed") }</span>
+				}
 			</div>
+			if q.Answer != "" {
+				<details class="replace">
+					<summary class="btn btn-sm">{ p.T("ed.answer.show") }</summary>
+					<p class="revealed mono">{ q.Answer }</p>
+				</details>
+			}
 			<details class="replace">
 				<summary class="btn btn-sm">{ p.T("ed.answer.replace") }</summary>
 				<div class="field">
