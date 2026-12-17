@@ -11,11 +11,12 @@ import (
 
 // Limits of attachments; the database holds the same numbers.
 const (
-	MaxFileBytes = 25 << 20
-	MaxFiles     = 20
-	MaxImages    = 30
-	maxNameRunes = 200
-	fallbackName = "file"
+	MaxFileBytes  = 40 << 20 // a task file, such as a container image
+	MaxImageBytes = 25 << 20 // a picture of an article
+	MaxFiles      = 20
+	MaxImages     = 30
+	maxNameRunes  = 200
+	fallbackName  = "file"
 )
 
 var (
@@ -116,7 +117,7 @@ func (s *Service) AddArticleImage(ctx context.Context, a Actor, articleID int64,
 	if err != nil {
 		return Image{}, err
 	}
-	if size < 1 || size > MaxFileBytes {
+	if size < 1 || size > MaxImageBytes {
 		return Image{}, ErrLimit
 	}
 	return s.store.AddArticleImage(ctx, art.ID, Image{Name: CleanFileName(name), ContentType: contentType, Size: size, Key: key}, a, Audit{Action: "article.image.add", TargetType: "article",

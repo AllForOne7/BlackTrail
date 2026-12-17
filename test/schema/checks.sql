@@ -62,7 +62,9 @@ INSERT INTO hints (task_id, text_uk) SELECT id, 'hint' FROM tasks;
 INSERT INTO task_files (task_id, name, size, storage_key) SELECT id, 'headers.txt', 2048, md5(slug) FROM tasks;
 SELECT expect_error('file name with path', $q$UPDATE task_files SET name = '../etc/passwd'$q$);
 SELECT expect_error('file name with newline', $q$UPDATE task_files SET name = E'a\nb'$q$);
-SELECT expect_error('file over 25 MiB', $q$UPDATE task_files SET size = 26214401$q$);
+SELECT expect_error('file over 40 MiB', $q$UPDATE task_files SET size = 41943041$q$);
+UPDATE task_files SET size = 41943040;
+UPDATE task_files SET size = 2048;
 UPDATE task_files SET name = 'резервна копія (1).tar.gz';
 
 -- olena solves both questions, mriya reaches the same total later, root and writer are not ranked.

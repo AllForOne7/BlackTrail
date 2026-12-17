@@ -266,7 +266,7 @@ func (s *server) receiveImage(r *http.Request) (key, name, kind string, size int
 		return "", "", "", 0, err
 	}
 	name = part.FileName()
-	key, size, kind, err = s.Files.SaveImage(part, editor.MaxFileBytes)
+	key, size, kind, err = s.Files.SaveImage(part, editor.MaxImageBytes)
 	if err != nil {
 		return "", "", "", 0, err
 	}
