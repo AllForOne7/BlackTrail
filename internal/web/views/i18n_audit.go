@@ -89,6 +89,10 @@ func init() {
 			"ed.audit.a.user.password_reset":  "Новий тимчасовий пароль",
 			"ed.audit.a.user.sessions_end":    "Сеанси завершено",
 			"ed.audit.a.user.delete":          "Обліковку видалено",
+			"ed.audit.a.user.group":           "Групу змінено",
+			"ed.audit.a.group.create":         "Групу створено",
+			"ed.audit.a.group.rename":         "Групу перейменовано",
+			"ed.audit.a.group.delete":         "Групу видалено",
 		},
 		"en": {
 			"ed.storage.title":                "File storage",
@@ -176,6 +180,10 @@ func init() {
 			"ed.audit.a.user.password_reset":  "New temporary password",
 			"ed.audit.a.user.sessions_end":    "Sessions ended",
 			"ed.audit.a.user.delete":          "Account deleted",
+			"ed.audit.a.user.group":           "Group changed",
+			"ed.audit.a.group.create":         "Group created",
+			"ed.audit.a.group.rename":         "Group renamed",
+			"ed.audit.a.group.delete":         "Group deleted",
 		},
 	} {
 		for k, v := range texts {

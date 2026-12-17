@@ -51,6 +51,7 @@ type TaskView struct {
 	Slug, Title, Body, Steps string
 	Fallback                 bool // part of the text is in the other language
 	Track, TopicTitle        string
+	TopicSlug                string // the topic page, linked from the path above the title
 	Difficulty               int
 	Connection               string
 	Guest                    bool
@@ -132,7 +133,11 @@ templ Task(p Page, t TaskView) {
 				@previewBar(p, t.Preview)
 			}
 			<p class="crumbs small muted">
-				<span>{ p.T("track." + t.Track) }</span> / <span>{ t.TopicTitle }</span>
+				if t.Preview == nil && t.TopicSlug != "" {
+					<a href={ templ.SafeURL("/tracks/" + t.Track) }>{ p.T("track." + t.Track) }</a> / <a href={ templ.SafeURL("/topics/" + t.TopicSlug) }>{ t.TopicTitle }</a>
+				} else {
+					<span>{ p.T("track." + t.Track) }</span> / <span>{ t.TopicTitle }</span>
+				}
 			</p>
 			<article class="card quest-card stack-lg">
 				<header class="quest-head stack-sm">

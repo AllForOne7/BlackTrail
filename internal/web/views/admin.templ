@@ -103,6 +103,7 @@ templ adminShell(p Page, title, active string) {
 						<nav class="nav" aria-label={ p.T("ed.nav.people") }>
 							<p class="nav-title">{ p.T("ed.nav.people") }</p>
 							@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
+							@adminLink(p, "/admin/groups", "users", "group.title", active == "groups")
 							@adminLink(p, "/admin/study", "chart", "ed.nav.study", active == "study")
 							@adminLink(p, "/admin/files", "folder", "ed.nav.library", active == "library")
 							@adminLink(p, "/admin/audit", "clock", "ed.nav.audit", active == "audit")
@@ -138,18 +139,37 @@ templ adminShell(p Page, title, active string) {
 			</div>
 			<nav class="bottom" aria-label={ p.T("ed.nav") }>
 				@adminLink(p, "/admin", "grid", "ed.nav.overview", active == "overview")
-				@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
 				@adminLink(p, "/admin/tasks", "task", "ed.nav.tasks", active == "tasks")
 				@adminLink(p, "/admin/articles", "book", "ed.nav.articles", active == "articles")
-				@adminLink(p, "/admin/attempts", "chart", "ed.nav.attempts", active == "attempts")
 				if p.User != nil && p.User.Role == "admin" {
 					@adminLink(p, "/admin/users", "users", "ed.nav.users", active == "users")
-					@adminLink(p, "/admin/study", "chart", "ed.nav.study", active == "study")
 				}
-				@adminLink(p, "/", "eye", "ed.nav.site.short", false)
+				<details class="more" data-current?={ moreActive(active) }>
+					<summary>@icon("folder")<span>{ p.T("ed.nav.more") }</span></summary>
+					<div class="more-menu">
+						@adminLink(p, "/admin/topics", "folder", "ed.nav.topics", active == "topics")
+						@adminLink(p, "/admin/attempts", "chart", "ed.nav.attempts", active == "attempts")
+						if p.User != nil && p.User.Role == "admin" {
+							@adminLink(p, "/admin/groups", "users", "group.title", active == "groups")
+							@adminLink(p, "/admin/study", "chart", "ed.nav.study", active == "study")
+							@adminLink(p, "/admin/files", "folder", "ed.nav.library", active == "library")
+							@adminLink(p, "/admin/audit", "clock", "ed.nav.audit", active == "audit")
+						}
+						@adminLink(p, "/", "eye", "ed.nav.site", false)
+					</div>
+				</details>
 			</nav>
 		</body>
 	</html>
+}
+
+// moreActive tells whether the page belongs to the part of the menu that is behind "More".
+func moreActive(active string) bool {
+	switch active {
+	case "topics", "attempts", "groups", "study", "library", "audit":
+		return true
+	}
+	return false
 }
 
 templ adminLink(p Page, href, ico, key string, current bool) {

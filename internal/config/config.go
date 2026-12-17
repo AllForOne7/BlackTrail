@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AllForOne7/BlackTrail/internal/tlscert"
 )
 
 // Config holds everything the process needs to start.
@@ -29,6 +31,13 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// DataDir holds the files of tasks (in its "files" subdirectory).
 	DataDir string
+	// TLS is how the server itself speaks HTTPS: "" (plain HTTP, for a proxy or a
+	// local machine), "selfsigned" (a certificate made and kept in DataDir/tls for
+	// TLSHosts) or "files" (TLSCertFile and TLSKeyFile).
+	TLS         string
+	TLSHosts    []string
+	TLSCertFile string
+	TLSKeyFile  string
 	// AnswerKey keys the HMAC of the answers. It lives only in the environment:
 	// a copy of the database alone does not reveal the answers. Empty when unset;
 	// the commands that check or store answers refuse to start without it.
@@ -74,14 +83,38 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.DatabaseURL == "" {
 		return Config{}, errors.New("BLACKTRAIL_DATABASE_URL is required")
 	}
+	var err error
+	switch mode := getenv("BLACKTRAIL_TLS"); mode {
+	case "":
+	case "selfsigned":
+		c.TLS = mode
+		if c.TLSHosts, err = tlscert.Hosts(getenv("BLACKTRAIL_TLS_HOSTS")); err != nil {
+			return Config{}, fmt.Errorf("BLACKTRAIL_TLS_HOSTS: %w", err)
+		}
+		if len(c.TLSHosts) == 0 {
+			return Config{}, errors.New("BLACKTRAIL_TLS_HOSTS: name the address or host the site is opened by, e.g. 203.0.113.5")
+		}
+	case "files":
+		c.TLS = mode
+		c.TLSCertFile, c.TLSKeyFile = getenv("BLACKTRAIL_TLS_CERT_FILE"), getenv("BLACKTRAIL_TLS_KEY_FILE")
+		if c.TLSCertFile == "" || c.TLSKeyFile == "" {
+			return Config{}, errors.New("BLACKTRAIL_TLS_CERT_FILE and BLACKTRAIL_TLS_KEY_FILE are required with BLACKTRAIL_TLS=files")
+		}
+	default:
+		return Config{}, errors.New(`BLACKTRAIL_TLS: must be empty, "selfsigned" or "files"`)
+	}
+	// Speaking HTTPS itself, the server has no reason to send cookies over plain HTTP.
+	c.CookieSecure = c.TLS != ""
 	if v := getenv("BLACKTRAIL_COOKIE_SECURE"); v != "" {
 		secure, err := strconv.ParseBool(v)
 		if err != nil {
 			return Config{}, fmt.Errorf("BLACKTRAIL_COOKIE_SECURE: %w", err)
 		}
+		if c.TLS != "" && !secure {
+			return Config{}, errors.New("BLACKTRAIL_COOKIE_SECURE=false cannot be combined with BLACKTRAIL_TLS")
+		}
 		c.CookieSecure = secure
 	}
-	var err error
 	if c.AnswerKey, err = answerKey(getenv("BLACKTRAIL_ANSWER_KEY")); err != nil {
 		return Config{}, fmt.Errorf("BLACKTRAIL_ANSWER_KEY: %w", err)
 	}

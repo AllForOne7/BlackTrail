@@ -87,6 +87,8 @@ type Account struct {
 	Attempts  int // wrong answers of the last 90 days: older ones are deleted
 	Tasks     int // written by the person
 	Articles  int
+	GroupID   int64 // 0: in no group
+	Group     string
 	History   []Event
 }
 

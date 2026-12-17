@@ -43,7 +43,12 @@ services:
       BLACKTRAIL_DATABASE_URL: postgres://blacktrail_app:${BLACKTRAIL_DB_APP_PASSWORD}@db:5432/blacktrail?sslmode=disable
       # Keys the HMAC of the answers. Without it the database alone does not reveal them.
       BLACKTRAIL_ANSWER_KEY: ${BLACKTRAIL_ANSWER_KEY:?set it in .env}
-      BLACKTRAIL_COOKIE_SECURE: ${BLACKTRAIL_COOKIE_SECURE:-false}
+      # Empty: Secure when BLACKTRAIL_TLS is on, otherwise not. Behind an HTTPS proxy set it to true.
+      BLACKTRAIL_COOKIE_SECURE: ${BLACKTRAIL_COOKIE_SECURE:-}
+      # HTTPS served by the application itself, for a server with no domain and no proxy: "selfsigned"
+      # (a certificate for BLACKTRAIL_TLS_HOSTS is made and kept in the uploads volume) or "files".
+      BLACKTRAIL_TLS: ${BLACKTRAIL_TLS:-}
+      BLACKTRAIL_TLS_HOSTS: ${BLACKTRAIL_TLS_HOSTS:-}
       # Reverse proxies whose X-Forwarded-For is believed (CIDR list). Empty: the connection address is used.
       BLACKTRAIL_TRUSTED_PROXIES: ${BLACKTRAIL_TRUSTED_PROXIES:-}
       BLACKTRAIL_LOGIN_PER_MINUTE: ${BLACKTRAIL_LOGIN_PER_MINUTE:-10}

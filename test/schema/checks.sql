@@ -156,4 +156,15 @@ SELECT expect('content and files stay without an author and an uploader',
     (SELECT author_id IS NULL FROM articles WHERE slug = 'erase-art') AND (SELECT uploaded_by IS NULL FROM article_images WHERE storage_key = repeat('e', 32)));
 SELECT expect('erasing nobody says so', NOT erase_user(-1));
 
+-- Groups: the name is trimmed, not empty, not too long, and unique whatever the case.
+SELECT expect_error('empty group name', $q$INSERT INTO study_groups (name) VALUES ('')$q$);
+SELECT expect_error('group name with spaces at the ends', $q$INSERT INTO study_groups (name) VALUES (' KN-21 ')$q$);
+SELECT expect_error('group name too long', $q$INSERT INTO study_groups (name) VALUES (repeat('x', 61))$q$);
+INSERT INTO study_groups (name) VALUES ('KN-21');
+SELECT expect_error('group differs only in case', $q$INSERT INTO study_groups (name) VALUES ('kn-21')$q$);
+UPDATE users SET group_id = (SELECT id FROM study_groups WHERE name = 'KN-21') WHERE handle IN ('olena', 'mriya');
+SELECT expect_error('a person in a group that does not exist', $q$UPDATE users SET group_id = -1 WHERE handle = 'olena'$q$);
+DELETE FROM study_groups WHERE name = 'KN-21';
+SELECT expect('deleting a group takes people out of it and keeps them', (SELECT count(*) FROM users WHERE handle IN ('olena', 'mriya') AND group_id IS NULL) = 2);
+
 \echo schema checks passed

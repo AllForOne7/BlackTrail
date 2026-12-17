@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -191,6 +192,19 @@ func TestAnswerResultStaysOnThePage(t *testing.T) {
 		fl := &fakeLearn{page: samplePage(), verdict: c.v}
 		ts := learnServer(fl)
 		w := taskPost(ts, "/tasks/backup/answer", url.Values{"question": {"10"}, "answer": {"BT{x}"}}, true)
+		if c.status == 200 {
+			// A judged answer is shown after a redirect, so that a refresh does not send it again.
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/tasks/backup#answer" {
+				t.Errorf("%s: %d %q, want a redirect to the task", c.name, w.Code, w.Header().Get("Location"))
+			}
+			if c.v.Kind != learn.Wrong && strings.Contains(decodedFlash(w), "BT{x}") {
+				t.Errorf("%s: an accepted flag was left in a cookie", c.name)
+			}
+			w = followFlash(ts, w, "/tasks/backup")
+			if again := taskGet(ts, "/tasks/backup", true); strings.Contains(again.Body.String(), c.want) {
+				t.Errorf("%s: the result is shown again on a refresh", c.name)
+			}
+		}
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.want) {
 			t.Errorf("%s: %d, wanted %d and %q", c.name, w.Code, c.status, c.want)
 		}
@@ -214,6 +228,31 @@ func TestAnswerResultStaysOnThePage(t *testing.T) {
 			t.Errorf("%s: the answer text reached the log", c.name)
 		}
 	}
+}
+
+// flashValue is the raw value of the cookie that a response leaves for the next page.
+func flashValue(w *httptest.ResponseRecorder) string {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == flashCookie && c.MaxAge >= 0 {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+func decodedFlash(w *httptest.ResponseRecorder) string {
+	raw, _ := base64.RawURLEncoding.DecodeString(flashValue(w))
+	return string(raw)
+}
+
+// followFlash does what a browser does after the redirect: asks for the page and brings the cookie.
+func followFlash(ts *testServer, w *httptest.ResponseRecorder, path string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", path, nil)
+	withSession(r, plainSessionCookie, token)
+	if v := flashValue(w); v != "" {
+		r.AddCookie(&http.Cookie{Name: flashCookie, Value: v})
+	}
+	return ts.do(r)
 }
 
 func TestAnswerRejectsBadInput(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -31,12 +33,14 @@ import (
 	"github.com/AllForOne7/BlackTrail/internal/database"
 	"github.com/AllForOne7/BlackTrail/internal/editor"
 	"github.com/AllForOne7/BlackTrail/internal/files"
+	"github.com/AllForOne7/BlackTrail/internal/groups"
 	"github.com/AllForOne7/BlackTrail/internal/learn"
 	"github.com/AllForOne7/BlackTrail/internal/library"
 	"github.com/AllForOne7/BlackTrail/internal/people"
 	"github.com/AllForOne7/BlackTrail/internal/store"
 	"github.com/AllForOne7/BlackTrail/internal/study"
 	"github.com/AllForOne7/BlackTrail/internal/sweep"
+	"github.com/AllForOne7/BlackTrail/internal/tlscert"
 	"github.com/AllForOne7/BlackTrail/internal/upkeep"
 	"github.com/AllForOne7/BlackTrail/internal/web"
 )
@@ -151,6 +155,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Journal:      audit.NewService(store.NewAuditStore(store.New(pool))),
 			Study:        study.NewService(store.NewStudyStore(store.New(pool))),
 			People:       people.NewService(people.Options{Store: store.NewPeopleStore(store.New(pool)), Creds: accounts}),
+			Groups:       groups.NewService(store.NewGroupStore(store.New(pool))),
 			CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -161,9 +166,23 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 
+	cert, err := serverCertificate(cfg, log)
+	if err != nil {
+		return err
+	}
+	if cert != nil {
+		srv.TLSConfig = tlscert.Config(*cert)
+	}
+
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	log.Info("listening", "addr", cfg.Addr)
+	go func() {
+		if cert != nil {
+			failed <- srv.ListenAndServeTLS("", "")
+			return
+		}
+		failed <- srv.ListenAndServe()
+	}()
+	log.Info("listening", "addr", cfg.Addr, "tls", cfg.TLS != "")
 
 	select {
 	case err := <-failed:
@@ -244,6 +263,30 @@ func deviceKey(answers []byte) []byte {
 	return m.Sum(nil)
 }
 
+// serverCertificate returns the certificate the server speaks HTTPS with, or nil
+// when it speaks plain HTTP. The fingerprint is logged, so that a person can
+// compare it with what the browser shows before trusting a self-made certificate.
+func serverCertificate(cfg config.Config, log *slog.Logger) (*tls.Certificate, error) {
+	var (
+		cert tls.Certificate
+		fp   string
+		err  error
+	)
+	switch cfg.TLS {
+	case "":
+		return nil, nil
+	case "selfsigned":
+		cert, fp, err = tlscert.SelfSigned(filepath.Join(cfg.DataDir, "tls"), cfg.TLSHosts, time.Now())
+	case "files":
+		cert, fp, err = tlscert.FromFiles(cfg.TLSCertFile, cfg.TLSKeyFile)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("certificate: %w", err)
+	}
+	log.Info("https certificate", "mode", cfg.TLS, "sha256", fp)
+	return &cert, nil
+}
+
 func healthcheck(addr string) error {
 	if addr == "" {
 		addr = ":8000"
@@ -252,8 +295,14 @@ func healthcheck(addr string) error {
 	if err != nil {
 		return err
 	}
+	scheme := "http"
 	client := http.Client{Timeout: 3 * time.Second}
-	res, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if os.Getenv("BLACKTRAIL_TLS") != "" {
+		// The address is the machine's own; the certificate names the public one.
+		scheme = "https"
+		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	}
+	res, err := client.Get(scheme + "://127.0.0.1:" + port + "/healthz")
 	if err != nil {
 		return err
 	}

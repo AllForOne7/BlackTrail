@@ -44,6 +44,7 @@ type Options struct {
 	Stats          Statistics    // nil: the statistics of wrong answers do not exist
 	Library        Library       // nil: the library of files does not exist
 	Study          Studying      // nil: who did what is not shown
+	Groups         Grouping      // nil: study groups do not exist
 	Sweep          Sweeper       // nil: the check of the file storage does not exist
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix // reverse proxies whose X-Forwarded-For is believed
@@ -119,6 +120,7 @@ func (s *server) routes() []route {
 		{"GET", "/me/settings", student, s.settingsForm},
 		{"POST", "/me/settings", student, s.settingsSave},
 		{"POST", "/me/delete", student, s.accountDelete},
+		{"POST", "/me/group", student, s.meGroup},
 		{"GET", passwordPath, student, s.passwordForm},
 		{"POST", passwordPath, student, s.passwordSave},
 		{"GET", "/admin", author, s.adminOverview},
@@ -157,7 +159,15 @@ func (s *server) routes() []route {
 		{"POST", "/admin/users/{id}/password", admin, s.adminUserPassword},
 		{"POST", "/admin/users/{id}/delete", admin, s.adminUserDelete},
 		{"GET", "/admin/attempts", author, s.adminAttempts},
+		{"GET", "/admin/groups", admin, s.adminGroups},
+		{"POST", "/admin/groups", admin, s.adminGroupCreate},
+		{"GET", "/admin/groups/{id}", admin, s.adminGroup},
+		{"POST", "/admin/groups/{id}/rename", admin, s.adminGroupRename},
+		{"POST", "/admin/groups/{id}/delete", admin, s.adminGroupDelete},
+		{"POST", "/admin/groups/{id}/add", admin, s.adminGroupAdd},
+		{"POST", "/admin/groups/{id}/remove", admin, s.adminGroupRemove},
 		{"GET", "/admin/study", admin, s.adminStudy},
+		{"GET", "/admin/study.csv", admin, s.adminStudyCSV},
 		{"GET", "/admin/files", admin, s.adminLibrary},
 		{"GET", "/admin/files/storage", admin, s.adminStorage},
 		{"POST", "/admin/files/storage", admin, s.adminStorageRun},

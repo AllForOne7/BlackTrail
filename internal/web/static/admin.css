@@ -43,6 +43,13 @@
 .admin .items li { flex-wrap:wrap }
 .admin input[type=file] { padding:var(--sp-2) }
 .admin .bottom { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr }
+.admin .bottom details { display:flex }
+.admin .bottom summary { list-style:none; display:flex; flex:1; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:58px; color:var(--muted); font-size:11px; cursor:pointer }
+.admin .bottom summary::-webkit-details-marker { display:none }
+.admin .bottom details[open] summary, .admin .bottom details[data-current] summary { color:var(--accent) }
+.admin .bottom details[data-current] summary { box-shadow:inset 0 3px 0 var(--accent) }
+.admin .more-menu { position:fixed; left:0; right:0; bottom:58px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); background:var(--s1); border-top:1px solid var(--line); box-shadow:0 -8px 24px rgba(0,0,0,.18) }
+.admin .more-menu a { flex-direction:row; justify-content:flex-start; gap:var(--sp-3); padding:0 var(--sp-4); min-height:52px; font-size:var(--t-sm) }
 .admin .topbar .account { max-width:12ch; overflow:hidden; text-overflow:ellipsis }
 @media (min-width:720px) {
   .admin .table .row { flex-wrap:nowrap; align-items:center }

@@ -45,7 +45,7 @@ func TestReadingAndTestsThroughTheDatabase(t *testing.T) {
 		t.Fatalf("a guest: %+v", list)
 	}
 
-	o, err := reports.Overview(ctx, admin)
+	o, err := reports.Overview(ctx, admin, 0)
 	if err != nil || len(o.Students) != 2 || len(o.Articles) != 1 || o.Learned(alice) != 1 || o.Learned(bob) != 0 {
 		t.Fatalf("%+v %v", o, err)
 	}
@@ -61,6 +61,23 @@ func TestReadingAndTestsThroughTheDatabase(t *testing.T) {
 	p, err := reports.Person(ctx, admin, alice)
 	if err != nil || len(p.Solves) != 1 || p.Solves[0].Solved != 1 || p.Solves[0].Questions != 2 || p.Solves[0].Points != 40 || len(p.Articles) != 1 {
 		t.Fatalf("%+v %v", p, err)
+	}
+	o, err = reports.Overview(ctx, admin, 0)
+	if err != nil || o.Tasks < 1 {
+		t.Fatalf("%+v %v", o, err)
+	}
+	for _, st := range o.Students {
+		switch st.ID {
+		case alice:
+			// One question of two: the points count, the task is not done, and there is a sign of life.
+			if st.Points != 40 || st.TasksDone != 0 || st.LastSeen.IsZero() {
+				t.Errorf("alice: %+v", st)
+			}
+		case bob:
+			if st.Points != 0 || st.TasksDone != 0 {
+				t.Errorf("bob: %+v", st)
+			}
+		}
 	}
 	solves, err := reports.TaskSolves(ctx, admin, p.Solves[0].TaskID)
 	if err != nil || len(solves) != 1 || solves[0].Handle != "alice" || solves[0].Done() || solves[0].At.IsZero() {

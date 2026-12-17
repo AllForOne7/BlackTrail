@@ -1,0 +1,221 @@
+package views
+
+import "strconv"
+
+// GroupItem is a line of the list of groups.
+type GroupItem struct {
+	ID      int64
+	Name    string
+	Members int
+	URL     string
+}
+
+// AdminGroups is the list of groups with the form of a new one.
+type AdminGroups struct {
+	Items []GroupItem
+	Name  string // what was typed in the form of a new group
+	Error string // key of a text
+	Flash string
+	Full  bool // no more groups may be made
+}
+
+// GroupMember is a person in a group.
+type GroupMember struct {
+	ID            int64
+	Handle, Role  string
+	URL           string
+}
+
+// AdminGroup is one group with its people.
+type AdminGroup struct {
+	ID        int64
+	Name      string
+	RenameTo  string // what is in the box of the new name
+	Members   []GroupMember
+	ReportURL string
+	Flash     string
+	Error     string
+	// The answer to "add people": how many, and the nicknames that were not found.
+	Done    bool
+	Added   int
+	Missing string
+	Handles string // the box is filled with what was not found, to be corrected
+}
+
+// GroupChoice is a group a student may choose.
+type GroupChoice struct {
+	ID   int64
+	Name string
+}
+
+func groupID(id int64) string { return strconv.FormatInt(id, 10) }
+
+// AdminGroupsPage lists the groups and makes a new one.
+templ AdminGroupsPage(p Page, v AdminGroups) {
+	@adminShell(p, p.T("group.title"), "groups") {
+		<div class="page-head">
+			<div>
+				<h1>{ p.T("group.title") }</h1>
+				<p class="muted small">{ p.T("group.lead") }</p>
+			</div>
+		</div>
+		@flash(p, v.Flash)
+		if v.Error != "" {
+			<p class="alert alert-err" role="alert"><span>{ p.T(v.Error) }</span></p>
+		}
+		if len(v.Items) == 0 {
+			<div class="empty">
+				@icon("users")
+				<p>{ p.T("group.none") }</p>
+			</div>
+		} else {
+			<div class="card card-flush">
+				<table class="table">
+					<caption class="sr">{ p.T("group.title") }</caption>
+					<thead>
+						<tr>
+							<th scope="col">{ p.T("group.name") }</th>
+							<th scope="col" class="num">{ p.T("group.members") }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, g := range v.Items {
+							<tr>
+								<th scope="row"><a href={ templ.SafeURL(g.URL) }>{ g.Name }</a></th>
+								<td class="num">{ strconv.Itoa(g.Members) }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+		if !v.Full {
+			<section class="card stack-sm">
+				<h2 class="label">{ p.T("group.new") }</h2>
+				<form class="row" method="post" action="/admin/groups" novalidate data-once>
+					<div class="field grow">
+						<label class="sr" for="gname">{ p.T("group.name") }</label>
+						<input class="input" id="gname" name="name" value={ v.Name } maxlength="60" required autocomplete="off" placeholder={ p.T("group.name.ph") }/>
+					</div>
+					<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("group.create") }</button>
+				</form>
+			</section>
+		}
+	}
+}
+
+// AdminGroupPage is one group: its people, and what may be done with it.
+templ AdminGroupPage(p Page, v AdminGroup) {
+	@adminShell(p, v.Name, "groups") {
+		<p class="crumbs"><a href="/admin/groups">← { p.T("group.title") }</a></p>
+		<div class="page-head">
+			<div>
+				<h1>{ v.Name }</h1>
+				<p class="muted small">{ p.Tf("group.count", len(v.Members)) }</p>
+			</div>
+			if v.ReportURL != "" {
+				<a class="btn" href={ templ.SafeURL(v.ReportURL) }>
+					@icon("chart")
+					{ p.T("group.report") }
+				</a>
+			}
+		</div>
+		@flash(p, v.Flash)
+		if v.Error != "" {
+			<p class="alert alert-err" role="alert"><span>{ p.T(v.Error) }</span></p>
+		}
+		if v.Done {
+			<p class="alert alert-ok" role="status">@icon("check")<span>{ p.Tf("group.added", v.Added) }</span></p>
+			if v.Missing != "" {
+				<p class="alert alert-warn" role="status"><span>{ p.T("group.missing") } { v.Missing }</span></p>
+			}
+		}
+		<div class="cols">
+			<div class="stack">
+				<section class="card card-flush">
+					if len(v.Members) == 0 {
+						<p class="small muted pad">{ p.T("group.empty") }</p>
+					} else {
+						<table class="table">
+							<caption class="sr">{ p.T("group.members") }</caption>
+							<thead>
+								<tr>
+									<th scope="col">{ p.T("study.col.student") }</th>
+									<th scope="col"><span class="sr">{ p.T("group.remove") }</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, m := range v.Members {
+									<tr>
+										<th scope="row"><a href={ templ.SafeURL(m.URL) }>{ m.Handle }</a></th>
+										<td class="num">
+											<form method="post" action={ templ.SafeURL("/admin/groups/" + groupID(v.ID) + "/remove") }>
+												<input type="hidden" name="user" value={ groupID(m.ID) }/>
+												<button class="btn btn-sm btn-ghost" type="submit" aria-label={ p.Tf("group.remove.one", m.Handle) }>{ p.T("group.remove") }</button>
+											</form>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					}
+				</section>
+			</div>
+			<div class="stack">
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("group.add") }</h2>
+					<form class="stack-sm" method="post" action={ templ.SafeURL("/admin/groups/" + groupID(v.ID) + "/add") } novalidate>
+						<div class="field">
+							<label for="handles">{ p.T("group.add.label") }</label>
+							<textarea class="input mono" id="handles" name="handles" rows="6" maxlength="8000" autocapitalize="none" spellcheck="false" autocomplete="off">{ v.Handles }</textarea>
+							<p class="help">{ p.T("group.add.help") }</p>
+						</div>
+						<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("group.add.btn") }</button>
+					</form>
+				</section>
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("group.rename") }</h2>
+					<form class="row" method="post" action={ templ.SafeURL("/admin/groups/" + groupID(v.ID) + "/rename") } novalidate data-once>
+						<div class="field grow">
+							<label class="sr" for="rname">{ p.T("group.name") }</label>
+							<input class="input" id="rname" name="name" value={ v.RenameTo } maxlength="60" required autocomplete="off"/>
+						</div>
+						<button class="btn" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("group.rename.btn") }</button>
+					</form>
+				</section>
+				<section class="card stack-sm">
+					<h2 class="label">{ p.T("group.delete") }</h2>
+					<form method="post" action={ templ.SafeURL("/admin/groups/" + groupID(v.ID) + "/delete") }>
+						<details class="confirm">
+							<summary class="btn btn-sm btn-danger">{ p.T("group.delete") }…</summary>
+							<div class="stack-sm">
+								<p class="small">{ p.T("group.delete.text") }</p>
+								<button class="btn btn-danger btn-block" type="submit">{ p.T("group.delete.confirm") }</button>
+							</div>
+						</details>
+					</form>
+				</section>
+			</div>
+		</div>
+	}
+}
+
+// groupMenu is the choice of the group on the settings page.
+templ GroupMenu(p Page, groups []GroupChoice, current int64) {
+	<section class="card stack-sm" aria-labelledby="grp-h">
+		<h2 class="label" id="grp-h">{ p.T("group.one") }</h2>
+		<form class="stack-sm" method="post" action="/me/group" novalidate data-once>
+			<div class="field">
+				<label for="group">{ p.T("group.mine") }</label>
+				<select class="input" id="group" name="group">
+					@option("0", p.T("group.none.mine"), groupID(current))
+					for _, g := range groups {
+						@option(groupID(g.ID), g.Name, groupID(current))
+					}
+				</select>
+				<p class="help">{ p.T("group.mine.help") }</p>
+			</div>
+			<button class="btn" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("settings.save") }</button>
+		</form>
+	</section>
+}

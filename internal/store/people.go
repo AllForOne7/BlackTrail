@@ -112,9 +112,10 @@ func (s *PeopleStore) Account(ctx context.Context, id int64) (people.Account, er
 		       (SELECT coalesce(sum(v.points), 0) FROM solves v WHERE v.user_id = u.id)::int,
 		       (SELECT count(*) FROM attempts t WHERE t.user_id = u.id)::int,
 		       (SELECT count(*) FROM tasks k WHERE k.author_id = u.id)::int,
-		       (SELECT count(*) FROM articles r WHERE r.author_id = u.id)::int
-		FROM users u WHERE u.id = $1`, id).Scan(&a.ID, &a.Handle, &a.Role, &a.Active, &a.MustChange, &a.CreatedAt, &a.UpdatedAt,
-		&seen, &a.Sessions, &a.Solves, &a.Points, &a.Attempts, &a.Tasks, &a.Articles)
+		       (SELECT count(*) FROM articles r WHERE r.author_id = u.id)::int,
+		       coalesce(u.group_id, 0), coalesce(g.name, '')
+		FROM users u LEFT JOIN study_groups g ON g.id = u.group_id WHERE u.id = $1`, id).Scan(&a.ID, &a.Handle, &a.Role, &a.Active, &a.MustChange, &a.CreatedAt, &a.UpdatedAt,
+		&seen, &a.Sessions, &a.Solves, &a.Points, &a.Attempts, &a.Tasks, &a.Articles, &a.GroupID, &a.Group)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, people.ErrNotFound
 	}

@@ -137,6 +137,9 @@ func init() {
 			"catalog.empty.text":     "Автори їх готують. Заходьте пізніше.",
 			"task.fallback.short":    "Немає перекладу, показано іншу мову.",
 			"home.tasks":             "До завдань",
+			"home.continue":          "Продовжити",
+			"home.next":              "Наступне завдання",
+			"home.continue.go":       "Відкрити завдання",
 		},
 		"en": {
 			"nav.tasks":              "Tasks",
@@ -169,6 +172,9 @@ func init() {
 			"catalog.empty.text":     "The authors are preparing them. Come back later.",
 			"task.fallback.short":    "No translation, shown in another language.",
 			"home.tasks":             "Go to the tasks",
+			"home.continue":          "Continue",
+			"home.next":              "Next task",
+			"home.continue.go":       "Open the task",
 		},
 	} {
 		for k, v := range texts {

@@ -79,7 +79,9 @@ func grant(ctx context.Context, db *sql.DB, role string) error {
 // Updates are per column for the same reason.
 var appGrants = []struct{ what, table string }{
 	{"INSERT (handle, password_hash, role, must_change_password)", "users"},
-	{"UPDATE (password_hash, must_change_password, role, active, lang, theme, about, updated_at)", "users"},
+	{"UPDATE (password_hash, must_change_password, role, active, lang, theme, about, group_id, updated_at)", "users"},
+	{"INSERT, DELETE", "study_groups"},
+	{"UPDATE (name)", "study_groups"},
 	{"INSERT, DELETE", "sessions"},
 	{"UPDATE (last_seen_at)", "sessions"},
 	{"INSERT", "topics"},

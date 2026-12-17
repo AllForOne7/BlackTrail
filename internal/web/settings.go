@@ -34,6 +34,9 @@ func (s *server) showSettings(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	f := views.SettingsForm{Lang: prof.Lang, Theme: prof.Theme, About: prof.About, CanDelete: s.People != nil, Errors: map[string]string{}}
+	if id.Role == people.Student {
+		f.Groups, f.GroupID = s.groupChoices(r)
+	}
 	if mod != nil {
 		mod(&f)
 	}
@@ -94,6 +97,9 @@ func (s *server) settingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := views.SettingsForm{Lang: in.Lang, Theme: in.Theme, About: in.About, CanDelete: s.People != nil, Errors: map[string]string{}}
+	if id.Role == people.Student {
+		f.Groups, f.GroupID = s.groupChoices(r)
+	}
 	switch {
 	case errors.Is(err, auth.ErrLangInvalid):
 		f.Errors["lang"] = "err.invalid"

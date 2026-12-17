@@ -79,6 +79,10 @@ type StudyCell struct{ Label, Text, Class, Note string }
 // StudyRow is one student.
 type StudyRow struct {
 	Handle, URL    string
+	Group          string
+	Tasks          string // "3/8"
+	Points         int
+	Last           string
 	Cells          []StudyCell
 	Learned, Total int
 }
@@ -88,6 +92,9 @@ type AdminStudy struct {
 	Articles    []StudyColumn
 	Rows        []StudyRow
 	PassPercent int
+	Groups      []GroupChoice // empty: no filter is shown
+	GroupID     int64         // 0: everybody
+	CSVURL      string        // empty: no export
 }
 
 // Articles lists the published articles by topic.
@@ -265,7 +272,7 @@ templ readingTable(p Page, rows []ReadingRow) {
 						<th scope="col">{ p.T("ed.col.title") }</th>
 						<th scope="col">{ p.T("ed.col.status") }</th>
 						<th scope="col">{ p.T("study.col.opened") }</th>
-						<th scope="col">{ p.T("study.col.last") }</th>
+						<th scope="col">{ p.T("study.col.active") }</th>
 						<th scope="col" class="r">{ p.T("study.col.attempts") }</th>
 						<th scope="col">{ p.T("study.col.first") }</th>
 						<th scope="col">{ p.T("study.col.best") }</th>
@@ -312,6 +319,26 @@ templ AdminStudyPage(p Page, v AdminStudy) {
 				<p class="muted small">{ p.Tf("study.lead", v.PassPercent) }</p>
 			</div>
 		</div>
+		if len(v.Groups) > 0 || v.CSVURL != "" {
+			<form class="filters-bar" method="get" action="/admin/study" role="search" aria-label={ p.T("ed.filters") } data-autosubmit>
+				if len(v.Groups) > 0 {
+					<div class="field">
+						<label class="sr" for="sg">{ p.T("study.col.group") }</label>
+						<select class="input" id="sg" name="group">
+							@option("0", p.T("study.group.all"), groupID(v.GroupID))
+							for _, g := range v.Groups {
+								@option(groupID(g.ID), g.Name, groupID(v.GroupID))
+							}
+						</select>
+					</div>
+					<button class="btn" type="submit">{ p.T("ed.filter.apply") }</button>
+				}
+				<span class="grow"></span>
+				if v.CSVURL != "" {
+					<a class="btn" href={ templ.SafeURL(v.CSVURL) } download>{ p.T("study.csv") }</a>
+				}
+			</form>
+		}
 		if len(v.Articles) == 0 || len(v.Rows) == 0 {
 			<div class="empty">
 				<p>{ p.T("study.empty") }</p>
@@ -323,7 +350,11 @@ templ AdminStudyPage(p Page, v AdminStudy) {
 					<thead>
 						<tr>
 							<th scope="col">{ p.T("study.col.student") }</th>
+							<th scope="col">{ p.T("study.col.group") }</th>
+							<th scope="col">{ p.T("study.col.tasks") }</th>
+							<th scope="col">{ p.T("study.col.points") }</th>
 							<th scope="col">{ p.T("study.col.learned") }</th>
+							<th scope="col">{ p.T("study.col.active") }</th>
 							for _, a := range v.Articles {
 								<th scope="col" class="study-title"><a href={ templ.SafeURL(a.URL) }>{ a.Title }</a></th>
 							}
@@ -333,7 +364,11 @@ templ AdminStudyPage(p Page, v AdminStudy) {
 						for _, r := range v.Rows {
 							<tr>
 								<th scope="row"><a href={ templ.SafeURL(r.URL) }>{ r.Handle }</a></th>
+								<td>{ r.Group }</td>
+								<td class="num">{ r.Tasks }</td>
+								<td class="num">{ strconv.Itoa(r.Points) }</td>
 								<td class="num">{ strconv.Itoa(r.Learned) }/{ strconv.Itoa(r.Total) }</td>
+								<td class="xs">{ r.Last }</td>
 								for _, c := range r.Cells {
 									<td title={ c.Label }>
 										<span class={ c.Class }>{ c.Text }</span>

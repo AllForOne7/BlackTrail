@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/AllForOne7/BlackTrail/internal/study"
 )
@@ -53,10 +54,22 @@ func (s *StudyStore) Solves(ctx context.Context, taskID, userID int64) ([]study.
 	return out, rows.Err()
 }
 
-func (s *StudyStore) Students(ctx context.Context) ([]study.Student, error) {
+func (s *StudyStore) Students(ctx context.Context, groupID int64) ([]study.Student, error) {
 	rows, err := s.s.pool.Query(ctx, `
-		SELECT id, handle FROM users WHERE role = 'student' AND active
-		ORDER BY lower(handle) LIMIT $1`, maxStudents)
+		SELECT u.id, u.handle, coalesce(g.name, ''),
+		       (SELECT coalesce(sum(so.points), 0)::int FROM solves so WHERE so.user_id = u.id),
+		       (SELECT count(*)::int FROM (
+		            SELECT t.id FROM tasks t
+		            JOIN questions q ON q.task_id = t.id AND q.archived_at IS NULL
+		            LEFT JOIN solves so ON so.question_id = q.id AND so.user_id = u.id
+		            WHERE t.status = 'published'
+		            GROUP BY t.id HAVING count(so.question_id) = count(q.id)) done),
+		       greatest((SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id),
+		                (SELECT max(so.solved_at) FROM solves so WHERE so.user_id = u.id),
+		                (SELECT max(r.last_at) FROM article_reads r WHERE r.user_id = u.id))
+		FROM users u LEFT JOIN study_groups g ON g.id = u.group_id
+		WHERE u.role = 'student' AND u.active AND ($1::bigint = 0 OR u.group_id = $1)
+		ORDER BY lower(u.handle) LIMIT $2`, groupID, maxStudents)
 	if err != nil {
 		return nil, fmt.Errorf("listing students: %w", err)
 	}
@@ -64,12 +77,27 @@ func (s *StudyStore) Students(ctx context.Context) ([]study.Student, error) {
 	var out []study.Student
 	for rows.Next() {
 		var v study.Student
-		if err := rows.Scan(&v.ID, &v.Handle); err != nil {
+		var seen *time.Time
+		if err := rows.Scan(&v.ID, &v.Handle, &v.Group, &v.Points, &v.TasksDone, &seen); err != nil {
 			return nil, fmt.Errorf("reading a student: %w", err)
+		}
+		if seen != nil {
+			v.LastSeen = *seen
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+func (s *StudyStore) PublishedTasks(ctx context.Context) (int, error) {
+	var n int
+	err := s.s.pool.QueryRow(ctx, `
+		SELECT count(*)::int FROM tasks t WHERE t.status = 'published'
+		AND EXISTS (SELECT 1 FROM questions q WHERE q.task_id = t.id AND q.archived_at IS NULL)`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("counting tasks: %w", err)
+	}
+	return n, nil
 }
 
 func (s *StudyStore) Articles(ctx context.Context) ([]study.Article, error) {

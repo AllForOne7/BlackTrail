@@ -168,6 +168,10 @@ type Service struct {
 	perQuestion *ratelimit.Limiter
 	perUser     *ratelimit.Limiter
 	quizzes     *ratelimit.Limiter // tests handed in, per person
+	// A test that was not passed shows only the count, so trying one answer after
+	// another would find the right ones. A few failures per person and article are
+	// free; after that a new try comes once a minute, long enough to read again.
+	quizFails *ratelimit.Limiter
 }
 
 // NewService returns a Service. It panics without a usable key: a server that
@@ -185,6 +189,7 @@ func NewService(o Options) *Service {
 		perQuestion: ratelimit.New(10, 10, time.Minute, 100_000, now),
 		perUser:     ratelimit.New(30, 30, time.Minute, 100_000, now),
 		quizzes:     ratelimit.New(20, 20, time.Minute, 100_000, now),
+		quizFails:   ratelimit.New(3, 1, time.Minute, 100_000, now),
 	}
 }
 

@@ -95,7 +95,9 @@ sh test/schema/run.sh      # правила схемы на временном P
 ## Настройки входа
 
 Необязательные переменные в `.env` (значения по умолчанию подходят для одного сервера):
-`BLACKTRAIL_COOKIE_SECURE` — `true`, когда сайт отдаётся по HTTPS (обязательно в боевом режиме);
+`BLACKTRAIL_COOKIE_SECURE` — `true`, когда сайт отдаётся по HTTPS через прокси (с `BLACKTRAIL_TLS`
+включается сам); `BLACKTRAIL_TLS=selfsigned` и `BLACKTRAIL_TLS_HOSTS` — HTTPS без домена и прокси
+(см. `docs/deploy.md`);
 `BLACKTRAIL_TRUSTED_PROXIES` — сети обратных прокси, чтобы читать настоящий адрес из
 `X-Forwarded-For`; `BLACKTRAIL_LOGIN_PER_MINUTE`, `BLACKTRAIL_LOGIN_ADDR_PER_MINUTE`,
 `BLACKTRAIL_REGISTER_PER_HOUR` — лимиты; `BLACKTRAIL_REGISTRATION` (`open` или `closed`) и

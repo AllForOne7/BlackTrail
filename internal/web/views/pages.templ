@@ -79,7 +79,21 @@ templ mark() {
 }
 
 // Home is the public front page.
-templ Home(p Page) {
+// HomeView is what the first page shows beyond its fixed text.
+type HomeView struct {
+	// Continue is the task a signed-in person goes on with; nil for a guest and for
+	// somebody who has solved everything.
+	Continue *ContinueTask
+}
+
+// ContinueTask is the task offered on the first page.
+type ContinueTask struct {
+	Slug, Title, Topic string
+	Started            bool // some questions are answered
+	Solved, Questions  int
+}
+
+templ Home(p Page, v HomeView) {
 	@layout(p, p.T("home.title")) {
 		<section class="hero-single stack">
 			<p class="eyebrow">{ p.T("home.eyebrow") }</p>
@@ -87,6 +101,27 @@ templ Home(p Page) {
 			<p class="lead">{ p.T("home.lead") }</p>
 			<p><a class="btn btn-primary" href="/tasks">{ p.T("home.tasks") }</a></p>
 		</section>
+		if v.Continue != nil {
+			<section class="section">
+				<div class="card card-accent stack-sm">
+					<h2 class="label">
+						if v.Continue.Started {
+							{ p.T("home.continue") }
+						} else {
+							{ p.T("home.next") }
+						}
+					</h2>
+					<p><a class="title" href={ templ.SafeURL("/tasks/" + v.Continue.Slug) }>{ v.Continue.Title }</a></p>
+					<p class="small muted">
+						{ v.Continue.Topic }
+						if v.Continue.Started && v.Continue.Questions > 1 {
+							· { p.Tf("task.progress", v.Continue.Solved, v.Continue.Questions) }
+						}
+					</p>
+					<p><a class="btn btn-primary" href={ templ.SafeURL("/tasks/" + v.Continue.Slug) }>{ p.T("home.continue.go") }</a></p>
+				</div>
+			</section>
+		}
 		<section class="section grid-2">
 			<div class="card card-accent stack-sm">
 				<h2>{ p.T("track.attack") }</h2>

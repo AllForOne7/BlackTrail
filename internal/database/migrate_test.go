@@ -102,6 +102,10 @@ func TestMigrate(t *testing.T) {
 		`INSERT INTO audit_log (actor_id, actor_handle, action) SELECT id, handle, 'test' FROM users WHERE handle = 'gone'`,
 		`SELECT erase_user(id) FROM users WHERE handle = 'gone'`, // the foreign key still clears actor_id
 		`SELECT * FROM audit_log`,
+		`INSERT INTO study_groups (name) VALUES ('KN-21')`,
+		`UPDATE study_groups SET name = 'KN-22'`,
+		`UPDATE users SET group_id = (SELECT id FROM study_groups LIMIT 1) WHERE handle = 'boss'`,
+		`DELETE FROM study_groups`,
 	}
 	for _, q := range allowed {
 		if _, err := app.Exec(ctx, q); err != nil {
@@ -127,6 +131,7 @@ func TestMigrate(t *testing.T) {
 		`DELETE FROM topics`,
 		`UPDATE tasks SET author_id = 1`,
 		`UPDATE questions SET task_id = 1`,
+		`UPDATE study_groups SET created_at = now()`,
 	} {
 		if _, err := app.Exec(ctx, q); err == nil {
 			t.Errorf("must be refused: %s", q)

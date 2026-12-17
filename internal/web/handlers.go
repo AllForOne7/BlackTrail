@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AllForOne7/BlackTrail/internal/learn"
 	"github.com/AllForOne7/BlackTrail/internal/web/views"
 )
 
@@ -16,7 +17,44 @@ const (
 )
 
 func (s *server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, views.Home(s.page(r)))
+	p := s.page(r)
+	var v views.HomeView
+	if id := identity(r); id != nil && s.Learn != nil {
+		v.Continue = s.continueTask(r.Context(), p, id.ID)
+	}
+	s.render(w, r, http.StatusOK, views.Home(p, v))
+}
+
+// continueTask picks what a signed-in person goes on with: the first task they
+// have begun, else the first they have not. The order is the one of the path. A
+// failure shows no suggestion: the first page does not depend on it.
+func (s *server) continueTask(ctx context.Context, p views.Page, userID int64) *views.ContinueTask {
+	c, err := s.Learn.Catalog(ctx, userID, learn.Filter{})
+	if err != nil {
+		s.Log.Warn("choosing the task to go on with", "error", err)
+		return nil
+	}
+	var fresh *learn.CatalogTask
+	for i, t := range c.Items {
+		switch t.Status() {
+		case "started":
+			return continueView(p, t, true)
+		case "new":
+			if fresh == nil {
+				fresh = &c.Items[i]
+			}
+		}
+	}
+	if fresh == nil {
+		return nil
+	}
+	return continueView(p, *fresh, false)
+}
+
+func continueView(p views.Page, t learn.CatalogTask, started bool) *views.ContinueTask {
+	title, _ := t.Title.Pick(p.Lang)
+	topic, _ := t.TopicTitle.Pick(p.Lang)
+	return &views.ContinueTask{Slug: t.Slug, Title: title, Topic: topic, Started: started, Solved: t.Solved, Questions: t.Questions}
 }
 
 func (s *server) notFound(w http.ResponseWriter, r *http.Request) {

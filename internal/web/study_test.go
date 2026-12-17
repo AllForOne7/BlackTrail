@@ -46,8 +46,14 @@ func TestHandingInATest(t *testing.T) {
 	ts := learnServer(fl)
 	form := url.Values{"version": {"v1"}, "q0": {"0"}, "q1": {"0"}}
 	w := taskPost(ts, "/articles/nets/quiz", form, true)
+	// The result is shown after a redirect: a refresh must not hand the test in again.
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/articles/nets#quiz" || len(fl.handed) != 1 {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	w = followFlash(ts, w, "/articles/nets")
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, "Результат: 1 з 2.") || !strings.Contains(body, "quiz-wrong") || !strings.Contains(body, "Тому.") {
+	// A test that was not passed gives the count and nothing else: no marks, no explanations.
+	if w.Code != http.StatusOK || !strings.Contains(body, "Результат: 1 з 2.") || strings.Contains(body, "quiz-wrong") || strings.Contains(body, "quiz-right") || strings.Contains(body, "Тому.") {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 	if len(fl.handed) != 1 || fl.handed[0][0] != 0 || fl.handed[0][2] != -1 {
@@ -63,6 +69,21 @@ func TestHandingInATest(t *testing.T) {
 	}
 	if w := taskPost(ts, "/articles/nets/quiz", form, false); w.Code == http.StatusOK || len(fl.handed) != 2 {
 		t.Fatalf("guest: %d, handed %d", w.Code, len(fl.handed))
+	}
+}
+
+// A passed test shows where the mistakes were and why.
+func TestAPassedTestIsReviewed(t *testing.T) {
+	fl := quizArticle()
+	fl.outcome = learn.QuizOutcome{Kind: learn.QuizMarked, Chosen: []int{0, 1}, Right: []bool{true, true}, Correct: 2, Total: 2, Passed: true}
+	ts := learnServer(fl)
+	w := taskPost(ts, "/articles/nets/quiz", url.Values{"version": {"v1"}, "q0": {"0"}, "q1": {"1"}}, true)
+	w = followFlash(ts, w, "/articles/nets")
+	if again := taskGet(ts, "/articles/nets", true).Body.String(); strings.Contains(again, "quiz-right") || strings.Contains(again, "Результат:") {
+		t.Error("the result is shown again on a refresh")
+	}
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, "quiz-right") || !strings.Contains(body, "Тому.") {
+		t.Fatalf("%d %s", w.Code, body)
 	}
 }
 
@@ -90,7 +111,7 @@ func (fakeStudy) TaskSolves(context.Context, study.Actor, int64) ([]study.Solve,
 func (fakeStudy) Person(context.Context, study.Actor, int64) (study.Person, error) {
 	return study.Person{}, nil
 }
-func (fakeStudy) Overview(context.Context, study.Actor) (study.Overview, error) {
+func (fakeStudy) Overview(context.Context, study.Actor, int64) (study.Overview, error) {
 	return study.Overview{Students: []study.Student{{ID: 7, Handle: "olena"}}, Articles: []study.Article{{ID: 1, Title: learn.Text{UK: "Мережі"}, Published: true}}}, nil
 }
 

@@ -6,7 +6,9 @@ type SettingsForm struct {
 	Errors             map[string]string // field name to text key
 	Banner, Kind       string            // text key and "ok", "warn" or "err"
 	Seconds            int
-	CanDelete          bool // the deletion of one's own account is wired
+	CanDelete          bool          // the deletion of one's own account is wired
+	Groups             []GroupChoice // empty: there is nothing to choose
+	GroupID            int64
 }
 
 // shownTheme is the theme the list has selected: light until dark is chosen.
@@ -77,6 +79,9 @@ templ Settings(p Page, f SettingsForm) {
 				</div>
 				<button class="btn btn-primary" type="submit" data-busy={ p.T("settings.busy") }>{ p.T("settings.save") }</button>
 			</form>
+			if len(f.Groups) > 0 {
+				@GroupMenu(p, f.Groups, f.GroupID)
+			}
 			<p><a href="/me/password">{ p.T("settings.password") }</a></p>
 			if f.CanDelete && p.User != nil {
 				<section class="card stack-sm danger-zone" aria-labelledby="del-h">

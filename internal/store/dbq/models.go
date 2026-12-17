@@ -118,6 +118,12 @@ type Solf struct {
 	SolvedAt   time.Time
 }
 
+type StudyGroup struct {
+	ID        int64
+	Name      string
+	CreatedAt time.Time
+}
+
 type Task struct {
 	ID         int64
 	TopicID    pgtype.Int8
@@ -182,4 +188,5 @@ type User struct {
 	Theme              pgtype.Text
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	GroupID            pgtype.Int8
 }

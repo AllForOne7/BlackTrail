@@ -232,6 +232,16 @@ templ AdminUserPage(p Page, v AdminUser) {
 						<dd>{ strconv.Itoa(v.Solves) } · { strconv.Itoa(v.Points) } { p.T("ed.user.pts") }</dd>
 						<dt>{ p.T("ed.user.attempts") }</dt>
 						<dd>{ strconv.Itoa(v.Attempts) }</dd>
+						if v.Role == "student" {
+							<dt>{ p.T("group.one") }</dt>
+							<dd>
+								if v.GroupID != 0 {
+									<a href={ templ.SafeURL("/admin/groups/" + strconv.FormatInt(v.GroupID, 10)) }>{ v.Group }</a>
+								} else {
+									<span class="muted">—</span>
+								}
+							</dd>
+						}
 						if v.Role != "student" || v.Tasks > 0 || v.Articles > 0 {
 							<dt>{ p.T("ed.user.written") }</dt>
 							<dd>{ p.Tf("ed.user.written.n", v.Tasks, v.Articles) }</dd>

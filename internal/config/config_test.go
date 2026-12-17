@@ -42,6 +42,48 @@ func TestLoadRejects(t *testing.T) {
 	}
 }
 
+func TestTLSSettings(t *testing.T) {
+	base := map[string]string{"BLACKTRAIL_DATABASE_URL": "x"}
+	with := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return env(m)
+	}
+
+	c, err := Load(with("BLACKTRAIL_TLS", "selfsigned", "BLACKTRAIL_TLS_HOSTS", "203.0.113.5, bt.example.org"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TLS != "selfsigned" || len(c.TLSHosts) != 2 || !c.CookieSecure {
+		t.Errorf("selfsigned: %+v (cookies must become Secure on their own)", c)
+	}
+	// An empty value, as compose passes when the variable is unset, keeps the default.
+	if c, err := Load(with("BLACKTRAIL_TLS", "selfsigned", "BLACKTRAIL_TLS_HOSTS", "203.0.113.5", "BLACKTRAIL_COOKIE_SECURE", "")); err != nil || !c.CookieSecure {
+		t.Errorf("empty cookie setting: %v, %+v", err, c)
+	}
+	if c, err := Load(with("BLACKTRAIL_TLS", "files", "BLACKTRAIL_TLS_CERT_FILE", "/c.pem", "BLACKTRAIL_TLS_KEY_FILE", "/k.pem")); err != nil || c.TLS != "files" {
+		t.Errorf("files: %v, %+v", err, c)
+	}
+
+	for name, f := range map[string]func(string) string{
+		"unknown mode":          with("BLACKTRAIL_TLS", "yes"),
+		"no hosts":              with("BLACKTRAIL_TLS", "selfsigned"),
+		"bad host":              with("BLACKTRAIL_TLS", "selfsigned", "BLACKTRAIL_TLS_HOSTS", "a b"),
+		"files without a key":   with("BLACKTRAIL_TLS", "files", "BLACKTRAIL_TLS_CERT_FILE", "/c.pem"),
+		"cookies over plain":    with("BLACKTRAIL_TLS", "selfsigned", "BLACKTRAIL_TLS_HOSTS", "203.0.113.5", "BLACKTRAIL_COOKIE_SECURE", "false"),
+		"cookie setting broken": with("BLACKTRAIL_TLS", "selfsigned", "BLACKTRAIL_TLS_HOSTS", "203.0.113.5", "BLACKTRAIL_COOKIE_SECURE", "maybe"),
+	} {
+		if _, err := Load(f); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func TestLoadProxiesAndLimits(t *testing.T) {
 	c, err := Load(env(map[string]string{
 		"BLACKTRAIL_DATABASE_URL":      "x",

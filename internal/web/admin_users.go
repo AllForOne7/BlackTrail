@@ -173,7 +173,7 @@ func (s *server) userPage(w http.ResponseWriter, r *http.Request, id int64, stat
 	}
 	v := views.AdminUser{ID: acc.ID, Handle: acc.Handle, Role: acc.Role, Active: acc.Active, MustChange: acc.MustChange,
 		Self: acc.ID == a.ID, Created: stamp(acc.CreatedAt), Updated: stamp(acc.UpdatedAt), LastSeen: seen,
-		Sessions: acc.Sessions, Solves: acc.Solves, Points: acc.Points, Attempts: acc.Attempts, Tasks: acc.Tasks, Articles: acc.Articles,
+		Sessions: acc.Sessions, Solves: acc.Solves, Points: acc.Points, Attempts: acc.Attempts, Tasks: acc.Tasks, Articles: acc.Articles, GroupID: acc.GroupID, Group: acc.Group,
 		Flash: userFlash(r), Banner: banner, Kind: kind, RoleChoice: role, Confirm: confirm}
 	if v.RoleChoice == "" {
 		v.RoleChoice = acc.Role

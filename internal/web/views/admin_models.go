@@ -266,6 +266,8 @@ type AdminUser struct {
 	Created, Updated, LastSeen         string
 	Sessions, Solves, Points, Attempts int
 	Tasks, Articles                    int
+	GroupID                            int64 // 0: in no group
+	Group                              string
 	History                            []UserEvent
 	ShowStudy                          bool
 	Solved                             []SolveRow

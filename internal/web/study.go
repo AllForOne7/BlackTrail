@@ -20,7 +20,7 @@ import (
 type Studying interface {
 	TaskSolves(ctx context.Context, a study.Actor, taskID int64) ([]study.Solve, error)
 	Person(ctx context.Context, a study.Actor, userID int64) (study.Person, error)
-	Overview(ctx context.Context, a study.Actor) (study.Overview, error)
+	Overview(ctx context.Context, a study.Actor, groupID int64) (study.Overview, error)
 }
 
 func studyActor(r *http.Request) study.Actor {
@@ -89,7 +89,8 @@ func markQuiz(v *views.QuizView, out learn.QuizOutcome) {
 		if c := out.Chosen[i]; c >= 0 && c < len(v.Items[i].Options) {
 			v.Items[i].Options[c].Checked = true
 		}
-		if out.Kind == learn.QuizMarked && i < len(out.Right) {
+		// The marks and the explanations come only with a passed test.
+		if out.Kind == learn.QuizMarked && out.Passed && i < len(out.Right) {
 			v.Items[i].State = "wrong"
 			if out.Right[i] {
 				v.Items[i].State = "right"
@@ -150,6 +151,12 @@ func (s *server) submitQuiz(w http.ResponseWriter, r *http.Request) {
 	case learn.QuizLimited:
 		status = http.StatusTooManyRequests
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((out.RetryAfter+time.Second-1)/time.Second))))
+	}
+	// A test that was marked is shown after a redirect: a refresh must not hand it in again.
+	if out.Kind == learn.QuizMarked && s.putFlash(w, flash{Path: "/articles/" + slug, Quiz: &flashQuiz{
+		Chosen: out.Chosen, Right: out.Right, Correct: out.Correct, Total: out.Total, Passed: out.Passed}}) {
+		http.Redirect(w, r, "/articles/"+slug+"#quiz", http.StatusSeeOther)
+		return
 	}
 	s.render(w, r, status, views.Article(p, v))
 }
@@ -230,13 +237,24 @@ func readingRows(p views.Page, lines []study.Line) []views.ReadingRow {
 	return out
 }
 
+// studyGroup reads the group the table is narrowed to: 0 is everybody, and so is
+// anything that is not the number of a group.
+func studyGroup(r *http.Request) int64 {
+	n, err := strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 // adminStudy is the table of the class: who has read what.
 func (s *server) adminStudy(w http.ResponseWriter, r *http.Request) {
 	if s.Study == nil {
 		s.notFound(w, r)
 		return
 	}
-	o, err := s.Study.Overview(r.Context(), studyActor(r))
+	group := studyGroup(r)
+	o, err := s.Study.Overview(r.Context(), studyActor(r), group)
 	if errors.Is(err, study.ErrNotFound) {
 		s.notFound(w, r)
 		return
@@ -245,14 +263,35 @@ func (s *server) adminStudy(w http.ResponseWriter, r *http.Request) {
 		s.adminFail(w, r, "reading the progress of the class", err)
 		return
 	}
-	p := s.adminPage(r, "/admin/study")
-	v := views.AdminStudy{PassPercent: learn.PassPercent}
+	path := "/admin/study"
+	if group != 0 {
+		path += "?group=" + strconv.FormatInt(group, 10)
+	}
+	p := s.adminPage(r, path)
+	v := views.AdminStudy{PassPercent: learn.PassPercent, GroupID: group, CSVURL: "/admin/study.csv"}
+	if group != 0 {
+		v.CSVURL += "?group=" + strconv.FormatInt(group, 10)
+	}
+	if s.Groups != nil {
+		list, err := s.Groups.List(r.Context(), groupActor(r))
+		if err != nil {
+			s.groupFail(w, r, "listing groups", err)
+			return
+		}
+		for _, g := range list {
+			v.Groups = append(v.Groups, views.GroupChoice{ID: g.ID, Name: g.Name})
+		}
+	}
 	for _, a := range o.Articles {
 		v.Articles = append(v.Articles, views.StudyColumn{Title: articleName(p, a), URL: "/articles/" + a.Slug})
 	}
 	for _, st := range o.Students {
 		row := views.StudyRow{Handle: st.Handle, URL: "/admin/users/" + strconv.FormatInt(st.ID, 10),
+			Group: st.Group, Tasks: strconv.Itoa(st.TasksDone) + "/" + strconv.Itoa(o.Tasks), Points: st.Points, Last: "—",
 			Learned: o.Learned(st.ID), Total: len(o.Articles)}
+		if !st.LastSeen.IsZero() {
+			row.Last = stamp(st.LastSeen)
+		}
 		for _, a := range o.Articles {
 			reading := o.Reading(st.ID, a.ID)
 			cell := views.StudyCell{Label: articleName(p, a)}
@@ -265,4 +304,27 @@ func (s *server) adminStudy(w http.ResponseWriter, r *http.Request) {
 		v.Rows = append(v.Rows, row)
 	}
 	s.render(w, r, http.StatusOK, views.AdminStudyPage(p, v))
+}
+
+// adminStudyCSV is the same table as a file for a spreadsheet.
+func (s *server) adminStudyCSV(w http.ResponseWriter, r *http.Request) {
+	if s.Study == nil {
+		s.notFound(w, r)
+		return
+	}
+	group := studyGroup(r)
+	o, err := s.Study.Overview(r.Context(), studyActor(r), group)
+	if errors.Is(err, study.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.adminFail(w, r, "exporting the progress of the class", err)
+		return
+	}
+	file := "progress.csv"
+	if group != 0 {
+		file = "progress-group-" + strconv.FormatInt(group, 10) + ".csv"
+	}
+	studyCSV(w, s.page(r), o, file)
 }

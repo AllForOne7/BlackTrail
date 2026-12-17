@@ -10,6 +10,7 @@ type ContentsItem struct {
 // the server; the other texts are in the language of the page.
 type ArticleView struct {
 	Slug, Title, Body, Track, Topic string
+	TopicSlug                       string // the topic page, linked from the path above the title
 	Minutes                         int
 	Fallback, Guest                 bool
 	Contents                        []ContentsItem
@@ -27,7 +28,18 @@ templ Article(p Page, a ArticleView) {
 				@previewBar(p, a.Preview)
 			}
 			if a.Topic != "" {
-				<p class="crumbs small muted"><span>{ p.T("track." + a.Track) }</span> / <span>{ a.Topic }</span></p>
+				<p class="crumbs small muted">
+					if a.Preview == nil {
+						<a href="/articles">{ p.T("articles.title") }</a> / <a href={ templ.SafeURL("/tracks/" + a.Track) }>{ p.T("track." + a.Track) }</a>
+						if a.TopicSlug != "" {
+							/ <a href={ templ.SafeURL("/topics/" + a.TopicSlug) }>{ a.Topic }</a>
+						} else {
+							/ <span>{ a.Topic }</span>
+						}
+					} else {
+						<span>{ p.T("track." + a.Track) }</span> / <span>{ a.Topic }</span>
+					}
+				</p>
 			}
 			<div class="solve">
 				<div class="stack-lg article-col">

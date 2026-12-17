@@ -40,7 +40,15 @@ func (s *server) article(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusInternalServerError, views.Message(p, "error.server.title", "error.server.text", requestID(r)))
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Article(p, articleView(p, pg)))
+	v := articleView(p, pg)
+	// The result of a test that was just handed in is waiting here after the redirect.
+	slug := chi.URLParam(r, "slug")
+	if f := s.takeFlash(w, r, "/articles/"+slug); userID != 0 && f != nil && f.Quiz != nil {
+		markQuiz(&v.Quiz, learn.QuizOutcome{Kind: learn.QuizMarked, Chosen: f.Quiz.Chosen, Right: f.Quiz.Right,
+			Correct: f.Quiz.Correct, Total: f.Quiz.Total, Passed: f.Quiz.Passed})
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	s.render(w, r, http.StatusOK, views.Article(p, v))
 }
 
 func articleView(p views.Page, pg learn.ArticlePage) views.ArticleView {
@@ -53,7 +61,7 @@ func articleView(p views.Page, pg learn.ArticlePage) views.ArticleView {
 	}
 	out := views.ArticleView{Slug: a.Slug, Title: pick(a.Title), Minutes: pg.Minutes, Guest: pg.Guest, Track: a.Track}
 	if a.TopicSlug != "" {
-		out.Topic = pick(a.TopicTitle)
+		out.Topic, out.TopicSlug = pick(a.TopicTitle), a.TopicSlug
 	}
 	var toc []heading
 	out.Body, toc = renderWithImages(pick(a.Body), true, "/articles/"+a.Slug+"/images/")

@@ -174,7 +174,8 @@ const (
 )
 
 // QuizOutcome is the answer to a test. Chosen and Right are in the order of the
-// questions; a question without an answer has Chosen -1.
+// questions; a question without an answer has Chosen -1. Right is filled only
+// for a test that was passed.
 type QuizOutcome struct {
 	Kind           string
 	Chosen         []int
@@ -218,10 +219,21 @@ func (s *Service) SubmitQuiz(ctx context.Context, userID int64, slug, lang, vers
 		out.Right, out.Correct = make([]bool, len(questions)), 0
 		return out, nil
 	}
-	if ok, wait := s.quizzes.Allow(strconv.FormatInt(userID, 10)); !ok {
+	who := strconv.FormatInt(userID, 10)
+	failKey := who + ":" + strconv.FormatInt(a.ID, 10)
+	if blocked, wait := s.quizFails.Blocked(failKey); blocked {
+		return QuizOutcome{Kind: QuizLimited, RetryAfter: wait, Chosen: out.Chosen}, nil
+	}
+	if ok, wait := s.quizzes.Allow(who); !ok {
 		return QuizOutcome{Kind: QuizLimited, RetryAfter: wait, Chosen: out.Chosen}, nil
 	}
 	out.Passed = Passed(out.Correct, out.Total)
+	if !out.Passed {
+		// Which answers were wrong is told only to somebody who has passed: until
+		// then the count is all a try gives away.
+		out.Right = nil
+		s.quizFails.Spend(failKey)
+	}
 	// Whoever hands a test in has the article: the report must not show a test
 	// without a reading.
 	if err := s.store.MarkArticleOpened(ctx, userID, a.ID, s.now()); err != nil {

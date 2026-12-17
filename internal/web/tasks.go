@@ -34,11 +34,20 @@ type Learning interface {
 
 // task shows the task. A guest reads the condition; the rest needs an account.
 func (s *server) task(w http.ResponseWriter, r *http.Request) {
-	s.showTask(w, r, http.StatusOK, nil)
+	// The result of an answer that was just sent is waiting here after the redirect.
+	if identity(r) != nil {
+		if f := s.takeFlash(w, r, "/tasks/"+chi.URLParam(r, "slug")); f != nil && f.Verdict != nil {
+			w.Header().Set("Cache-Control", "no-store")
+			s.showTask(w, r, http.StatusOK, f.Verdict, f.Typed)
+			return
+		}
+	}
+	s.showTask(w, r, http.StatusOK, nil, "")
 }
 
-// showTask renders the page. verdict is the result of an answer that was just sent.
-func (s *server) showTask(w http.ResponseWriter, r *http.Request, status int, verdict *learn.Verdict) {
+// showTask renders the page. verdict is the result of an answer that was just sent,
+// typed what was typed when it was wrong.
+func (s *server) showTask(w http.ResponseWriter, r *http.Request, status int, verdict *learn.Verdict, typed string) {
 	slug := chi.URLParam(r, "slug")
 	if s.Learn == nil {
 		s.notFound(w, r)
@@ -64,7 +73,7 @@ func (s *server) showTask(w http.ResponseWriter, r *http.Request, status int, ve
 	if verdict != nil && verdict.Kind != learn.Correct && verdict.Kind != learn.Already {
 		for i := range view.Questions {
 			if view.Questions[i].Verdict != nil {
-				view.Questions[i].Verdict.Typed = r.PostFormValue("answer")
+				view.Questions[i].Verdict.Typed = typed
 			}
 		}
 	}
@@ -82,7 +91,7 @@ func taskView(p views.Page, pg learn.Page, v *learn.Verdict) views.TaskView {
 	t := pg.Task
 	out := views.TaskView{
 		Slug: t.Slug, Title: pick(t.Title), Body: renderMarkdown(pick(t.Body)), Steps: renderMarkdown(pick(t.Steps)),
-		Track: t.Track, TopicTitle: pick(t.TopicTitle), Difficulty: t.Difficulty, Connection: t.Connection,
+		Track: t.Track, TopicTitle: pick(t.TopicTitle), TopicSlug: t.TopicSlug, Difficulty: t.Difficulty, Connection: t.Connection,
 		Guest: pg.Guest, QuestionCount: len(pg.Questions), SolvedCount: pg.SolvedN,
 		Earned: pg.Earned, Total: pg.Total, Passed: pg.Passed, HintCount: pg.HintCount, NextHint: pg.NextHint,
 	}
@@ -168,7 +177,16 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusTooManyRequests
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((v.RetryAfter+time.Second-1)/time.Second))))
 	}
-	s.showTask(w, r, status, &v)
+	// An answer that was judged is shown after a redirect: a refresh must not send it again.
+	typed := r.PostFormValue("answer")
+	if v.Kind == learn.Correct || v.Kind == learn.Already {
+		typed = "" // an accepted flag is not left lying in a cookie
+	}
+	if status == http.StatusOK && s.putFlash(w, flash{Path: "/tasks/" + slug, Verdict: &v, Typed: typed}) {
+		http.Redirect(w, r, "/tasks/"+slug+"#answer", http.StatusSeeOther)
+		return
+	}
+	s.showTask(w, r, status, &v, typed)
 }
 
 // openHint opens the next hint and goes back to the task.

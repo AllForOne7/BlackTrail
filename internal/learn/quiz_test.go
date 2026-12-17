@@ -76,8 +76,11 @@ func TestSubmitQuiz(t *testing.T) {
 	ctx, v := context.Background(), QuizVersion(text)
 
 	out, err := s.SubmitQuiz(ctx, 7, "a", "uk", v, []int{0, 1})
-	if err != nil || out.Kind != QuizMarked || out.Correct != 1 || out.Total != 2 || out.Passed || !out.Right[0] || out.Right[1] {
+	if err != nil || out.Kind != QuizMarked || out.Correct != 1 || out.Total != 2 || out.Passed {
 		t.Fatalf("%+v %v", out, err)
+	}
+	if out.Right != nil {
+		t.Fatalf("a failed test told which answers were right: %+v", out.Right)
 	}
 	if len(st.opened) != 1 || st.opened[0] != 5 {
 		t.Errorf("a test handed in must leave the article opened: %v", st.opened)
@@ -102,6 +105,10 @@ func TestSubmitQuiz(t *testing.T) {
 	if len(st.scores) != 1 {
 		t.Fatalf("kept after refusals: %d", len(st.scores))
 	}
+	// A passed test is reviewed: the marks are given.
+	if out, _ := s.SubmitQuiz(ctx, 8, "a", "uk", v, []int{0, 2}); !out.Passed || len(out.Right) != 2 || !out.Right[0] || !out.Right[1] {
+		t.Fatalf("a passed test must be reviewed: %+v", out)
+	}
 	// An article without a test, and a guest.
 	if _, err := s.SubmitQuiz(ctx, 0, "a", "uk", v, []int{0, 2}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("guest: %v", err)
@@ -109,6 +116,38 @@ func TestSubmitQuiz(t *testing.T) {
 	st.article.Quiz = Text{}
 	if _, err := s.SubmitQuiz(ctx, 7, "a", "uk", v, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no test: %v", err)
+	}
+}
+
+// With only the count to go on, trying one answer after another would find the
+// right ones. A few failures are free, then a try comes once a minute; somebody
+// else, another article, and a passed test are not slowed down.
+func TestFailedTriesAreSlowedDown(t *testing.T) {
+	now := time.Now()
+	st := &quizStore{articleStore: articleStore{article: Article{ID: 5, Slug: "a", Quiz: Text{UK: twoQuestions}}}}
+	s := newSvc(&fakeStore{}, &now)
+	s.store = st
+	ctx, v := context.Background(), QuizVersion(st.article.Quiz)
+	wrong, right := []int{1, 0}, []int{0, 2}
+
+	for i := range 3 {
+		if out, _ := s.SubmitQuiz(ctx, 7, "a", "uk", v, wrong); out.Kind != QuizMarked {
+			t.Fatalf("failure %d: %+v", i+1, out)
+		}
+	}
+	out, _ := s.SubmitQuiz(ctx, 7, "a", "uk", v, right)
+	if out.Kind != QuizLimited || out.RetryAfter <= 0 || out.RetryAfter > time.Minute+time.Second {
+		t.Fatalf("the fourth try came at once: %+v", out)
+	}
+	if len(st.scores) != 3 {
+		t.Fatalf("a refused try was kept: %d", len(st.scores))
+	}
+	if out, _ := s.SubmitQuiz(ctx, 8, "a", "uk", v, wrong); out.Kind != QuizMarked {
+		t.Errorf("another person was slowed down: %+v", out)
+	}
+	now = now.Add(61 * time.Second)
+	if out, _ := s.SubmitQuiz(ctx, 7, "a", "uk", v, right); out.Kind != QuizMarked || !out.Passed {
+		t.Errorf("after a minute: %+v", out)
 	}
 }
 

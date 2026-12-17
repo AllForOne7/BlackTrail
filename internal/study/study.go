@@ -45,8 +45,12 @@ type Article struct {
 
 // Student is a person who is listed in the report.
 type Student struct {
-	ID     int64
-	Handle string
+	ID        int64
+	Handle    string
+	Group     string    // empty: in no group
+	Points    int       // for the tasks
+	TasksDone int       // published tasks with every question answered
+	LastSeen  time.Time // the latest sign of life: a visit, an answer, an article; zero: none
 }
 
 // Score is the result of a test that was handed in.
@@ -70,7 +74,10 @@ func (r Reading) Learned() bool { return r.Attempts > 0 && r.Best.Passed() }
 // Store reads the records. A zero id means everybody or every task.
 type Store interface {
 	Solves(ctx context.Context, taskID, userID int64) ([]Solve, error)
-	Students(ctx context.Context) ([]Student, error)
+	// Students lists the active students of a group, or of every group when groupID is 0.
+	Students(ctx context.Context, groupID int64) ([]Student, error)
+	// PublishedTasks counts the tasks that can be solved now.
+	PublishedTasks(ctx context.Context) (int, error)
 	Articles(ctx context.Context) ([]Article, error)
 	Readings(ctx context.Context, userID int64) ([]Reading, error)
 }
@@ -151,6 +158,7 @@ func (s *Service) Person(ctx context.Context, a Actor, userID int64) (Person, er
 type Overview struct {
 	Students []Student
 	Articles []Article
+	Tasks    int // published tasks, for "3 of 8"
 	readings map[[2]int64]Reading
 }
 
@@ -170,12 +178,16 @@ func (o Overview) Learned(userID int64) int {
 	return n
 }
 
-// Overview builds the table of the class.
-func (s *Service) Overview(ctx context.Context, a Actor) (Overview, error) {
+// Overview builds the table of the class. A positive groupID narrows it to one group.
+func (s *Service) Overview(ctx context.Context, a Actor, groupID int64) (Overview, error) {
 	if err := allowed(a); err != nil {
 		return Overview{}, err
 	}
-	students, err := s.store.Students(ctx)
+	students, err := s.store.Students(ctx, max(groupID, 0))
+	if err != nil {
+		return Overview{}, err
+	}
+	tasks, err := s.store.PublishedTasks(ctx)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -187,7 +199,7 @@ func (s *Service) Overview(ctx context.Context, a Actor) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	o := Overview{Students: students, readings: make(map[[2]int64]Reading, len(reads))}
+	o := Overview{Students: students, Tasks: tasks, readings: make(map[[2]int64]Reading, len(reads))}
 	for _, art := range all {
 		if art.Published {
 			o.Articles = append(o.Articles, art)
