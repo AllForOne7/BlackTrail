@@ -61,7 +61,7 @@ func (q *Queries) Leaderboard(ctx context.Context, maxRows int32) ([]Leaderboard
 
 const profileByHandle = `-- name: ProfileByHandle :one
 SELECT id, handle, about, created_at FROM users
-WHERE lower(handle) = lower($1) AND active
+WHERE lower(handle) = lower($1) AND active AND role = 'student'
 `
 
 type ProfileByHandleRow struct {
@@ -71,7 +71,8 @@ type ProfileByHandleRow struct {
 	CreatedAt time.Time
 }
 
-// A blocked account has no public profile.
+// A blocked account has no public profile, and neither has staff: the board is the
+// students', and a page that exists only for them would name the staff.
 func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ProfileByHandleRow, error) {
 	row := q.db.QueryRow(ctx, profileByHandle, handle)
 	var i ProfileByHandleRow

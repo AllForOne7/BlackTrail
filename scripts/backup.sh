@@ -21,7 +21,7 @@ mkdir -p "$BACKUP_DIR"
 mkdir "$dir"
 trap 'rc=$?; if [ $rc -ne 0 ]; then rm -rf "$dir"; say "backup failed, nothing was kept" >&2; fi' EXIT
 
-api=$(dc ps -q api) && [ -n "$api" ] || die "the api container does not exist; start the stack first"
+api=$(dc ps -aq api) && [ -n "$api" ] || die "the api container does not exist; start the stack first"
 dc exec -T db pg_isready -h 127.0.0.1 -U blacktrail_owner -d blacktrail > /dev/null || die "the database is not ready"
 
 say "dumping the database"

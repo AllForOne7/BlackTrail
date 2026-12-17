@@ -100,7 +100,7 @@ func TestMigrate(t *testing.T) {
 	allowed := []string{
 		`INSERT INTO users (handle, password_hash, role) VALUES ('boss', '$argon2id$x', 'admin'), ('gone', '$argon2id$x', 'author')`,
 		`INSERT INTO audit_log (actor_id, actor_handle, action) SELECT id, handle, 'test' FROM users WHERE handle = 'gone'`,
-		`DELETE FROM users WHERE handle = 'gone'`, // the foreign key still clears actor_id
+		`SELECT erase_user(id) FROM users WHERE handle = 'gone'`, // the foreign key still clears actor_id
 		`SELECT * FROM audit_log`,
 	}
 	for _, q := range allowed {
@@ -115,6 +115,18 @@ func TestMigrate(t *testing.T) {
 		`ALTER TABLE users DISABLE TRIGGER users_keep_last_admin`,
 		`DELETE FROM goose_db_version`,
 		`UPDATE users SET role = 'student' WHERE handle = 'boss'`,
+		// Not what the application does: refused, whatever the code says.
+		`DELETE FROM users`,
+		`UPDATE users SET handle = 'x'`,
+		`UPDATE solves SET points = 1`,
+		`DELETE FROM solves`,
+		`UPDATE quiz_attempts SET correct = 1`,
+		`DELETE FROM quiz_attempts`,
+		`DELETE FROM article_reads`,
+		`DELETE FROM hint_reveals`,
+		`DELETE FROM topics`,
+		`UPDATE tasks SET author_id = 1`,
+		`UPDATE questions SET task_id = 1`,
 	} {
 		if _, err := app.Exec(ctx, q); err == nil {
 			t.Errorf("must be refused: %s", q)

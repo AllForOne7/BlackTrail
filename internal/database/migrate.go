@@ -53,16 +53,53 @@ func grant(ctx context.Context, db *sql.DB, role string) error {
 	}
 	defer tx.Rollback()
 
-	for _, stmt := range []string{
+	stmts := []string{
 		"GRANT USAGE ON SCHEMA public TO " + r,
-		"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO " + r,
-		"REVOKE UPDATE, DELETE ON audit_log FROM " + r,
-		"GRANT EXECUTE ON FUNCTION erase_user(bigint) TO " + r,
-		"REVOKE INSERT, UPDATE, DELETE ON goose_db_version FROM " + r,
-	} {
+		// Start from nothing, so that rights given by an older version are taken back.
+		"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM " + r,
+		"GRANT SELECT ON ALL TABLES IN SCHEMA public TO " + r,
+	}
+	for _, g := range appGrants {
+		stmts = append(stmts, "GRANT "+g.what+" ON "+g.table+" TO "+r)
+	}
+	stmts = append(stmts, "GRANT EXECUTE ON FUNCTION erase_user(bigint) TO "+r)
+	for _, stmt := range stmts {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("grant %q: %w", stmt, err)
 		}
 	}
 	return tx.Commit()
+}
+
+// appGrants is what the application does to each table, and nothing more: a
+// compromised process cannot write points, cannot rewrite a result or a
+// reading, cannot delete a user (that goes through erase_user), and cannot
+// touch the audit log or the migration history. A table that is not listed is
+// read-only, so a new table needs a line here; the store tests catch a miss.
+// Updates are per column for the same reason.
+var appGrants = []struct{ what, table string }{
+	{"INSERT (handle, password_hash, role, must_change_password)", "users"},
+	{"UPDATE (password_hash, must_change_password, role, active, lang, theme, about, updated_at)", "users"},
+	{"INSERT, DELETE", "sessions"},
+	{"UPDATE (last_seen_at)", "sessions"},
+	{"INSERT", "topics"},
+	{"UPDATE (track, slug, position, status, title_en, title_uk, description_en, description_uk, updated_at)", "topics"},
+	{"INSERT, DELETE", "tasks"},
+	{"UPDATE (topic_id, slug, difficulty, status, title_en, title_uk, summary_en, summary_uk, body_en, body_uk, steps_en, steps_uk, connection, updated_at)", "tasks"},
+	{"INSERT, DELETE", "questions"},
+	{"UPDATE (position, prompt_en, prompt_uk, points, format_hint, archived_at, answer_mac, answer_sealed)", "questions"},
+	{"INSERT, DELETE", "hints"},
+	{"UPDATE (position, text_en, text_uk)", "hints"},
+	{"INSERT", "hint_reveals"},
+	{"INSERT, DELETE", "articles"},
+	{"UPDATE (topic_id, slug, status, title_en, title_uk, body_en, body_uk, quiz_en, quiz_uk, updated_at)", "articles"},
+	{"INSERT, DELETE", "task_articles"},
+	{"INSERT, DELETE", "task_files"},
+	{"INSERT, DELETE", "article_images"},
+	{"INSERT", "solves"},
+	{"INSERT, DELETE", "attempts"},
+	{"INSERT", "article_reads"},
+	{"UPDATE (last_at)", "article_reads"},
+	{"INSERT", "quiz_attempts"},
+	{"INSERT", "audit_log"},
 }

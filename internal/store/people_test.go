@@ -84,6 +84,10 @@ func TestPeopleThroughTheDatabase(t *testing.T) {
 	}
 
 	// Blocking ends every session at once and stops sign-in; unblocking restores it.
+	// The change of the role ended the old session: the person signs in again.
+	if _, err := f.login("olena", pw); err != nil {
+		t.Fatal(err)
+	}
 	if n := f.count(t, "SELECT count(*) FROM sessions WHERE user_id = $1", id); n == 0 {
 		t.Fatal("the test needs an open session")
 	}
@@ -254,4 +258,64 @@ func newEditorOn(t *testing.T, f *fixture) *editorOn {
 
 func (e *editorOn) adminActor(f *peopleFixture) editor.Actor {
 	return editor.Actor{ID: f.admin.ID, Handle: f.admin.Handle, Role: "admin"}
+}
+
+func TestChangingARoleEndsTheSessions(t *testing.T) {
+	f := newPeopleFixture(t)
+	id, pw, err := f.svc.Create(ctx, f.admin, "olena", "student")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.login("olena", pw); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM sessions WHERE user_id = $1", id); n != 1 {
+		t.Fatalf("sessions before: %d", n)
+	}
+	if err := f.svc.SetRole(ctx, f.admin, id, "author", "olena"); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, "SELECT count(*) FROM sessions WHERE user_id = $1", id); n != 0 {
+		t.Errorf("a session of the old role is still alive: %d", n)
+	}
+}
+
+// Two administrators who demote each other at the same time: one change wins,
+// the other is told that it would leave no administrator, and nobody gets a
+// database error.
+func TestTwoAdministratorsDemotingEachOtherAreRefusedCleanly(t *testing.T) {
+	f := newPeopleFixture(t)
+	other, _, err := f.svc.Create(ctx, f.admin, "second", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := people.Actor{ID: other, Handle: "second", Role: "admin"}
+	st := store.NewPeopleStore(f.store)
+	for i := 0; i < 15; i++ {
+		errs := make(chan error, 2)
+		go func() { errs <- st.SetRole(ctx, other, "admin", "student", f.admin) }()
+		go func() { errs <- st.SetRole(ctx, f.admin.ID, "admin", "student", second) }()
+		for j := 0; j < 2; j++ {
+			if err := <-errs; err != nil && !errors.Is(err, people.ErrLastAdmin) {
+				t.Fatalf("round %d: %v", i, err)
+			}
+		}
+		if n := f.count(t, "SELECT count(*) FROM users WHERE role = 'admin' AND active"); n < 1 {
+			t.Fatalf("round %d: no administrator is left", i)
+		}
+		// Put both back for the next round.
+		for _, id := range []int64{other, f.admin.ID} {
+			if _, err := f.owner.Exec(ctx, "UPDATE users SET role = 'admin' WHERE id = $1", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestAHugePageNumberIsNotAnError(t *testing.T) {
+	f := newPeopleFixture(t)
+	l, err := f.svc.List(ctx, f.admin, people.Filter{Page: 1 << 62})
+	if err != nil || len(l.Rows) != 0 {
+		t.Fatalf("%+v %v", l, err)
+	}
 }

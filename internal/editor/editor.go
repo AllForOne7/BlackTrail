@@ -404,9 +404,7 @@ func (s *Service) Tasks(ctx context.Context, a Actor, f TaskFilter) (TaskList, e
 	if !a.Admin() {
 		f.Author = ""
 	}
-	if f.Page < 1 {
-		f.Page = 1
-	}
+	f.Page = min(max(f.Page, 1), 100000) // a huge number would overflow the offset
 	rows, total, err := s.store.Tasks(ctx, f, owner(a), pageSize, (f.Page-1)*pageSize)
 	if err != nil {
 		return TaskList{}, err

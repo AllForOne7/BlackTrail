@@ -1,6 +1,8 @@
 package infra
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +48,7 @@ func newStand(t *testing.T, project string) *stand {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"lib.sh", "backup.sh", "restore.sh"} {
+	for _, name := range []string{"lib.sh", "backup.sh", "restore.sh", "restore-test.sh"} {
 		text, err := os.ReadFile(filepath.Join("..", "..", "scripts", name))
 		if err != nil {
 			t.Fatal(err)
@@ -166,5 +168,87 @@ func TestRestoreBehindAProxyKeepsTheOverride(t *testing.T) {
 		if got := strings.Contains(create, "compose.proxy.yml"); create == "" || got != want {
 			t.Errorf("published on %s: the container was made with %q", ip, create)
 		}
+	}
+}
+
+// fail runs a script that must stop with an error and returns what it said.
+func (s *stand) fail(script string, args ...string) string {
+	s.t.Helper()
+	cmd := exec.Command("sh", append([]string{"scripts/" + script}, args...)...)
+	cmd.Dir, cmd.Env = s.root, s.env
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		s.t.Fatalf("%s must have stopped:\n%s", script, out)
+	}
+	return string(out)
+}
+
+// restore-test.sh deletes the project it works in together with its volumes, so it
+// must refuse every name that is not clearly its own, before it touches docker.
+func TestRestoreTestRefusesProjectsThatAreNotItsOwn(t *testing.T) {
+	s := newStand(t, "project")
+	s.run("backup.sh")
+	src := "backups/" + s.backups()[0]
+	for _, name := range []string{"blacktrail", "backend", "student-portal", "x"} {
+		if err := os.Remove(s.log); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		s.env = append(s.env, "BLACKTRAIL_TEST_PROJECT="+name)
+		out := s.fail("restore-test.sh", src)
+		if !strings.Contains(out, "restoretest") {
+			t.Errorf("%s: no explanation: %s", name, out)
+		}
+		if log, _ := os.ReadFile(s.log); strings.Contains(string(log), "down") {
+			t.Errorf("%s: docker was asked to remove something:\n%s", name, log)
+		}
+	}
+}
+
+func keyPrint(key, tail string) string {
+	sum := sha256.Sum256([]byte("blacktrail-key:" + key + tail))
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// Start.bat writes .env with CRLF and a server has LF: the same key is the same key.
+// Backups made before that was fixed hold the fingerprint of the key and a CR.
+func TestTheLineEndingOfEnvDoesNotChangeTheKeyOfABackup(t *testing.T) {
+	const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	s := newStand(t, "project")
+	// The safety copy of a restore is named by the second; this test is about the key.
+	s.env = append(s.env, "BACKUP_SKIP_SAFETY=1")
+	env := filepath.Join(s.root, ".env")
+	if err := os.WriteFile(env, []byte("BLACKTRAIL_ANSWER_KEY="+key+"\r\nBLACKTRAIL_COOKIE_SECURE=false\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.run("backup.sh")
+	dir := filepath.Join(s.root, "backups", s.backups()[0])
+	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(manifest), "answer_key_fingerprint "+keyPrint(key, "")) {
+		t.Fatalf("the fingerprint must not depend on the line ending:\n%s", manifest)
+	}
+
+	// The server has the same key with LF.
+	if err := os.WriteFile(env, []byte("BLACKTRAIL_ANSWER_KEY="+key+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.run("restore.sh", "backups/"+s.backups()[0], "--yes")
+
+	// An older backup of this key, made on Windows.
+	old := strings.Replace(string(manifest), keyPrint(key, ""), keyPrint(key, "\r"), 1)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.txt"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.run("restore.sh", "backups/"+filepath.Base(dir), "--yes")
+
+	// Another key is still refused.
+	other := strings.Replace(string(manifest), keyPrint(key, ""), keyPrint("fedcba", ""), 1)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.txt"), []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := s.fail("restore.sh", "backups/"+filepath.Base(dir), "--yes"); !strings.Contains(out, "not the key") {
+		t.Errorf("another key: %s", out)
 	}
 }

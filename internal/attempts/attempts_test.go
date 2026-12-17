@@ -128,6 +128,7 @@ func TestPeriod(t *testing.T) {
 		{"default is the last 30 days", time.Time{}, time.Time{}, "2026-11-16", "2026-12-16"},
 		{"future end is clamped to today", d("2026-12-01"), d("2027-06-01"), "2026-12-01", "2026-12-16"},
 		{"never beyond retention", d("2020-01-01"), d("2026-12-16"), "2026-09-16", "2026-12-16"},
+		{"a start in the future is today", d("2027-01-25"), time.Time{}, "2026-12-15", "2026-12-16"},
 		{"reversed", d("2026-12-10"), d("2026-12-01"), "2026-12-01", "2026-12-10"},
 		{"empty becomes one day", d("2026-12-05"), d("2026-12-05"), "2026-12-05", "2026-12-06"},
 		{"only the old end", time.Time{}, d("2026-10-01"), "2026-09-16", "2026-10-01"},

@@ -76,7 +76,7 @@ func (s *AttemptsStore) Questions(ctx context.Context, f attempts.Filter, owner,
 	n := len(args)
 	rows, err := s.pool.Query(ctx, `
 		SELECT q.id, q.prompt_en, q.prompt_uk, t.id, t.slug, t.title_en, t.title_uk,
-		       (SELECT count(*) FROM questions p WHERE p.task_id = q.task_id AND (p.position, p.id) <= (q.position, q.id))::int,
+		       (SELECT count(*) FROM questions p WHERE p.task_id = q.task_id AND p.archived_at IS NULL AND (p.position, p.id) <= (q.position, q.id))::int,
 		       count(*)::int AS attempts, count(DISTINCT a.user_id)::int AS users, max(a.created_at) AS last,
 		       (SELECT count(*) FROM solves v WHERE v.question_id = q.id AND v.solved_at >= $1 AND v.solved_at < $2)::int AS solves`+
 		from+` GROUP BY q.id, q.task_id, q.position, t.id ORDER BY `+order+`, q.id

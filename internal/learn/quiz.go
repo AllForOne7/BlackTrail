@@ -222,6 +222,11 @@ func (s *Service) SubmitQuiz(ctx context.Context, userID int64, slug, lang, vers
 		return QuizOutcome{Kind: QuizLimited, RetryAfter: wait, Chosen: out.Chosen}, nil
 	}
 	out.Passed = Passed(out.Correct, out.Total)
+	// Whoever hands a test in has the article: the report must not show a test
+	// without a reading.
+	if err := s.store.MarkArticleOpened(ctx, userID, a.ID, s.now()); err != nil {
+		return QuizOutcome{}, err
+	}
 	err = s.store.AddQuizScore(ctx, QuizScore{UserID: userID, ArticleID: a.ID, Correct: out.Correct, Total: out.Total, Wrong: wrong, At: s.now()})
 	if err != nil {
 		return QuizOutcome{}, err

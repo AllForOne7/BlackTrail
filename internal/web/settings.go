@@ -93,7 +93,7 @@ func (s *server) settingsSave(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/me/settings?saved=1", http.StatusSeeOther)
 		return
 	}
-	f := views.SettingsForm{Lang: in.Lang, Theme: in.Theme, About: in.About, Errors: map[string]string{}}
+	f := views.SettingsForm{Lang: in.Lang, Theme: in.Theme, About: in.About, CanDelete: s.People != nil, Errors: map[string]string{}}
 	switch {
 	case errors.Is(err, auth.ErrLangInvalid):
 		f.Errors["lang"] = "err.invalid"

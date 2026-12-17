@@ -179,9 +179,7 @@ func (s *Service) List(ctx context.Context, a Actor, f Filter) (List, error) {
 	if f.State != StateActive && f.State != StateBlocked {
 		f.State = ""
 	}
-	if f.Page < 1 {
-		f.Page = 1
-	}
+	f.Page = min(max(f.Page, 1), 100000) // a huge number would overflow the offset
 	rows, total, err := s.store.List(ctx, f, pageSize, (f.Page-1)*pageSize)
 	if err != nil {
 		return List{}, err

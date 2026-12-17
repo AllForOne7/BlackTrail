@@ -1,0 +1,12 @@
+# Publishes the application on another port, for a server that gives you a port (say 2252)
+# and has no reverse proxy and no domain. Use it instead of compose.proxy.yml:
+#
+#   BLACKTRAIL_PORT=2252
+#   COMPOSE_FILE=compose.yml:compose.port.yml      (both lines in .env, next to compose.yml)
+#
+# Everything else of compose.yml stays: not root, read_only, cap_drop, no outbound network
+# for the database. The traffic is plain HTTP, so BLACKTRAIL_COOKIE_SECURE stays false and
+# passwords cross the network readable: see docs/deploy.md, "A port without a domain".
+services:
+  api:
+    ports: !override ["${BLACKTRAIL_PORT:-2252}:8000"]

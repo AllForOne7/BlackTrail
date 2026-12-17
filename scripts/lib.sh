@@ -33,10 +33,19 @@ sha() { sha256sum | cut -d' ' -f1; }
 
 # A short fingerprint of the answer key in .env: the key itself is never
 # written to a backup, but a restore must be able to tell it is the same one.
+# The line ending of .env does not count: Start.bat writes it with CRLF, a server has LF.
+key_value() { sed -n 's/^BLACKTRAIL_ANSWER_KEY=//p' "$ROOT/.env" 2>/dev/null | head -n 1 | tr -d '\r'; }
 key_fingerprint() {
-  k=$(sed -n 's/^BLACKTRAIL_ANSWER_KEY=//p' "$ROOT/.env" 2>/dev/null | head -n 1)
+  k=$(key_value)
   [ -n "$k" ] || { say none; return; }
   printf 'blacktrail-key:%s' "$k" | sha | cut -c1-16
+}
+# A backup made on Windows before the line ending was ignored holds the fingerprint of
+# the key with a carriage return after it; restore accepts that one as well.
+key_fingerprint_crlf() {
+  k=$(key_value)
+  [ -n "$k" ] || return 0
+  printf 'blacktrail-key:%s\r' "$k" | sha | cut -c1-16
 }
 
 # A stack behind a reverse proxy (compose.proxy.yml) publishes the application on

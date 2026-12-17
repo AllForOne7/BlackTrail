@@ -162,6 +162,12 @@ func (s *PeopleStore) Create(ctx context.Context, handle, passwordHash, role str
 
 // lockUser locks the row, so that the checks and the change see one state.
 func lockUser(ctx context.Context, tx pgx.Tx, id int64) (role string, active bool, err error) {
+	// One lock, taken first, puts the changes of administrators in a line. Without it
+	// two of them demoting each other wait for each other's rows and one gets a
+	// "deadlock detected" error instead of the answer "last administrator".
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('blacktrail.people'))`); err != nil {
+		return "", false, err
+	}
 	err = tx.QueryRow(ctx, `SELECT role, active FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&role, &active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, people.ErrNotFound
@@ -179,6 +185,10 @@ func (s *PeopleStore) SetRole(ctx context.Context, id int64, from, to string, a 
 			return people.ErrConflict
 		}
 		if _, err := tx.Exec(ctx, `UPDATE users SET role = $2, updated_at = now() WHERE id = $1`, id, to); err != nil {
+			return err
+		}
+		// A session of the old role must not live on with the lifetime of that role.
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
 			return err
 		}
 		return auditPerson(ctx, tx, a, "user.role", id, map[string]any{"from": from, "to": to})

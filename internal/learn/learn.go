@@ -408,8 +408,19 @@ func (s *Service) Answer(ctx context.Context, userID int64, slug string, questio
 			return v, err
 		}
 		if !inserted {
-			v.Kind = Already
-			return v, nil
+			// Nothing was written: another request of this person solved it a moment
+			// ago (say what and when), or the question was archived meanwhile.
+			list, err := s.store.Solves(ctx, userID, chk.TaskID)
+			if err != nil {
+				return v, err
+			}
+			for _, got := range list {
+				if got.QuestionID == questionID {
+					v.Kind, v.SolvedAt = Already, got.At
+					return v, nil
+				}
+			}
+			return v, ErrNotFound
 		}
 		v.Kind, v.Points = Correct, points
 		return v, nil

@@ -54,6 +54,12 @@ func TestPassedNeedsEightyPercent(t *testing.T) {
 type quizStore struct {
 	articleStore
 	scores []QuizScore
+	opened []int64
+}
+
+func (q *quizStore) MarkArticleOpened(_ context.Context, _, article int64, _ time.Time) error {
+	q.opened = append(q.opened, article)
+	return nil
 }
 
 func (q *quizStore) AddQuizScore(_ context.Context, s QuizScore) error {
@@ -72,6 +78,9 @@ func TestSubmitQuiz(t *testing.T) {
 	out, err := s.SubmitQuiz(ctx, 7, "a", "uk", v, []int{0, 1})
 	if err != nil || out.Kind != QuizMarked || out.Correct != 1 || out.Total != 2 || out.Passed || !out.Right[0] || out.Right[1] {
 		t.Fatalf("%+v %v", out, err)
+	}
+	if len(st.opened) != 1 || st.opened[0] != 5 {
+		t.Errorf("a test handed in must leave the article opened: %v", st.opened)
 	}
 	if len(st.scores) != 1 || st.scores[0].UserID != 7 || st.scores[0].ArticleID != 5 || len(st.scores[0].Wrong) != 1 || st.scores[0].Wrong[0] != 2 {
 		t.Fatalf("kept: %+v", st.scores)

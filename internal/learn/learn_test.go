@@ -3,6 +3,7 @@ package learn
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -339,3 +340,47 @@ func (f *fakeStore) PublishedArticle(context.Context, string) (Article, error) {
 func (f *fakeStore) ArticleTaskSlugs(context.Context, int64) ([]string, error) { return nil, nil }
 func (f *fakeStore) Topics(context.Context) ([]Topic, error)                   { return nil, nil }
 func (f *fakeStore) TopicArticles(context.Context) ([]TopicArticle, error)     { return nil, nil }
+
+// racedStore plays a request that wins the race: it has recorded the solve (or
+// the question was archived) between the check and the insert, so the insert
+// writes nothing.
+type racedStore struct {
+	*fakeStore
+	landed bool
+	reads  int
+}
+
+func (r *racedStore) Solves(ctx context.Context, u, task int64) ([]Solved, error) {
+	r.reads++
+	if r.reads == 1 {
+		return nil, nil // the first look is before the other request wins
+	}
+	return r.fakeStore.Solves(ctx, u, task)
+}
+
+func (r *racedStore) RecordSolve(_ context.Context, _, id int64, at time.Time) (int, bool, error) {
+	if r.landed {
+		r.fakeStore.solves[id] = Solved{QuestionID: id, Points: 40, At: at}
+	}
+	return 0, false, nil
+}
+
+func TestAnswerLostRaceSaysAlreadyWithTheDate(t *testing.T) {
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	s := newSvc(newFake(), &now)
+	s.store = &racedStore{fakeStore: newFake(), landed: true}
+	v, err := s.Answer(context.Background(), 1, "t", 10, "/old/")
+	if err != nil || v.Kind != Already || !v.SolvedAt.Equal(now) {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+func TestAnswerToAQuestionArchivedMeanwhileIsNotAnAlreadySolved(t *testing.T) {
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	s := newSvc(newFake(), &now)
+	s.store = &racedStore{fakeStore: newFake()}
+	v, err := s.Answer(context.Background(), 1, "t", 10, "/old/")
+	if !errors.Is(err, ErrNotFound) || v.Kind == Already {
+		t.Fatalf("%+v %v", v, err)
+	}
+}

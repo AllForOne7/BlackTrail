@@ -29,9 +29,10 @@ WITH board AS (
 SELECT place::int AS rank FROM board WHERE id = @user_id;
 
 -- name: ProfileByHandle :one
--- A blocked account has no public profile.
+-- A blocked account has no public profile, and neither has staff: the board is the
+-- students', and a page that exists only for them would name the staff.
 SELECT id, handle, about, created_at FROM users
-WHERE lower(handle) = lower(@handle) AND active;
+WHERE lower(handle) = lower(@handle) AND active AND role = 'student';
 
 -- name: PublicProfileByID :one
 SELECT id, handle, about, created_at FROM users WHERE id = @id AND active;

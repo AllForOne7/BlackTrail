@@ -71,8 +71,13 @@ func TestLeaderboardAndProfilesThroughTheDatabase(t *testing.T) {
 	if me, err := svc.Me(ctx, alice); err != nil || me.Handle != "alice" || me.Points != 100 {
 		t.Fatalf("me = %+v, %v", me, err)
 	}
-	if p, _ = svc.ProfileOf(ctx, "carol"); p.Points != 40 || p.Rank != 0 {
-		t.Fatalf("an author keeps points but has no place: %+v", p)
+	// Staff have no public page: it would be the one tell of who they are. The
+	// author still sees the own points on the personal page.
+	if _, err := svc.ProfileOf(ctx, "carol"); !errors.Is(err, learn.ErrNotFound) {
+		t.Fatalf("a public page of an author: %v", err)
+	}
+	if me, err := svc.Me(ctx, carol); err != nil || me.Points != 40 || me.Rank != 0 {
+		t.Fatalf("an author keeps points but has no place: %+v %v", me, err)
 	}
 
 	// A task that is taken down disappears from the profile, the points stay.

@@ -443,7 +443,7 @@ func TestStartSessionForDeletedUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, "DELETE FROM users WHERE id = $1", u.ID); err != nil {
+	if _, err := f.pool.Exec(ctx, "SELECT erase_user($1)", u.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.count(t, "SELECT count(*) FROM sessions"); n != 0 {

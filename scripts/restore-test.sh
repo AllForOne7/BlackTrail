@@ -14,15 +14,20 @@ src=$1
 
 BLACKTRAIL_PROJECT=${BLACKTRAIL_TEST_PROJECT:-blacktrail-restoretest}
 export BLACKTRAIL_PROJECT
-# "down -v" below deletes volumes: it must never reach the real project.
+# "down -v" below deletes volumes: it must never reach a project that is not the test's
+# own. Only a name that says so is accepted, so neither the real project nor any other
+# project on this machine can be named by mistake.
 case "$BLACKTRAIL_PROJECT" in
-  blacktrail | "") die "the test project must not be the real one" ;;
+  *restoretest*) ;;
+  *) die "the name of the test project must contain \"restoretest\" (got \"$BLACKTRAIL_PROJECT\"): it is deleted with its volumes" ;;
 esac
 cleanup() {
-  [ "$BLACKTRAIL_PROJECT" != blacktrail ] || return 0
+  case "$BLACKTRAIL_PROJECT" in *restoretest*) ;; *) return 0 ;; esac
   dc down -v --remove-orphans > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
+# Some shells skip the EXIT trap when a signal ends the script: turn the signal into an exit.
+trap 'exit 130' INT TERM HUP
 cleanup
 
 say "starting an empty copy as project $BLACKTRAIL_PROJECT"

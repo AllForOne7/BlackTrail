@@ -3,6 +3,9 @@ rem Stops the BlackTrail containers (api and db) and removes them. Data is kept.
 rem   Stop.bat          stop; the database and uploads stay for the next start
 rem   Stop.bat purge    stop and ALSO delete the database, uploads and .env (asks first)
 setlocal
+rem The project name is fixed here: a COMPOSE_PROJECT_NAME left in the shell by another project
+rem must never point these commands (down -v among them) at somebody else's volumes.
+set "COMPOSE_PROJECT_NAME=blacktrail"
 cd /d "%~dp0"
 title BlackTrail - stop
 
@@ -32,7 +35,9 @@ ping -n 4 127.0.0.1 >nul
 exit /b 0
 
 :purge
-echo This deletes ALL BlackTrail data: accounts, sessions, uploads, and the .env file.
+echo This deletes ALL data of the project "%COMPOSE_PROJECT_NAME%": accounts, sessions, uploads, and the
+echo .env file with the key of the answers. A copy in backups\ cannot check the answers again
+echo without that key: keep it somewhere else first (scripts/backup.sh does not save it).
 set /p "OK=Type YES to continue: "
 if not "%OK%"=="YES" (
     echo Cancelled.

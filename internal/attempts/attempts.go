@@ -161,6 +161,9 @@ func Period(now, from, to time.Time) (time.Time, time.Time) {
 	if from.IsZero() {
 		from = to.AddDate(0, 0, -30)
 	}
+	if from.After(today) {
+		from = today // a start in the future is the start of today, not a reason to swap
+	}
 	if to.Before(from) {
 		from, to = to, from
 	}

@@ -23,11 +23,13 @@ verify_backup "$src" || die "the backup did not pass the check; nothing was chan
 
 want=$(sed -n 's/^answer_key_fingerprint //p' "$src/manifest.txt")
 have=$(key_fingerprint)
-if [ -n "$want" ] && [ "$want" != "none" ] && [ "$want" != "$have" ]; then
+if [ -n "$want" ] && [ "$want" != "none" ] && [ "$want" != "$have" ] && [ "$want" != "$(key_fingerprint_crlf)" ]; then
   die "BLACKTRAIL_ANSWER_KEY in .env is not the key of this backup; with another key every stored answer would stop matching. Put the right key into .env and run again"
 fi
 
-if [ "${BACKUP_SKIP_SAFETY:-0}" != 1 ] && [ -n "$(dc ps -q api)" ]; then
+# A stopped or crashed application is exactly when this copy matters (say, after a failed
+# update), so it is made when the container exists, whether it runs or not.
+if [ "${BACKUP_SKIP_SAFETY:-0}" != 1 ] && [ -n "$(dc ps -aq api)" ]; then
   say "making a backup of the current state first"
   BACKUP_PRUNE=0 sh "$ROOT/scripts/backup.sh" || die "the safety backup failed; nothing was changed (set BACKUP_SKIP_SAFETY=1 to go on without it)"
 fi

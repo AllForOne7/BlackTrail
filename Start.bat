@@ -2,6 +2,9 @@
 rem Starts BlackTrail from scratch: .env, image build, migrations, containers, browser.
 rem Needs only Docker Desktop. Safe to run again: existing data and .env are kept.
 setlocal
+rem The project name is fixed here: a COMPOSE_PROJECT_NAME left in the shell by another project
+rem must never point these commands (down -v among them) at somebody else's volumes.
+set "COMPOSE_PROJECT_NAME=blacktrail"
 cd /d "%~dp0"
 title BlackTrail - start
 
@@ -48,8 +51,25 @@ if errorlevel 1 goto fail
 echo       Added BLACKTRAIL_ANSWER_KEY to .env.
 :env_done
 
-rem --- 3. Build and apply migrations (the schema owner password is used only for this one run)
-echo [3/5] Building the image and applying migrations...
+rem --- 3. A copy of the data first, then the migrations: a migration has no way back.
+rem Without a good copy nothing is changed. A first start has no data and needs none.
+docker volume inspect blacktrail_blacktrail_db >nul 2>&1
+if errorlevel 1 goto migrate
+echo [3/5] Saving a copy of the database before the migrations...
+if not exist backups mkdir backups
+docker compose up -d --wait db
+if errorlevel 1 goto fail
+for /f %%t in ('powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')"') do set "STAMP=%%t"
+set "COPY=backups\pre-migrate-%STAMP%.dump"
+docker compose exec -T db pg_dump -U blacktrail_owner -d blacktrail -Fc > "%COPY%"
+if errorlevel 1 goto fail_copy
+docker compose exec -T db pg_restore --list < "%COPY%" >nul
+if errorlevel 1 goto fail_copy
+for %%f in ("%COPY%") do if %%~zf lss 1000 goto fail_copy
+echo       Saved %COPY% (the database only; scripts/backup.sh makes a full copy with the files).
+:migrate
+rem The schema owner password is used only for this one run.
+echo       Building the image and applying migrations...
 docker compose -f compose.yml -f compose.migrate.yml run --build --rm api migrate
 if errorlevel 1 goto fail
 
@@ -80,6 +100,12 @@ exit /b 0
 :no_docker
 echo.
 echo Docker Desktop is not installed or did not start. Install it and run this file again.
+goto fail
+
+:fail_copy
+echo.
+echo The copy of the database could not be made. The update is stopped and nothing was changed.
+if exist "%COPY%" del /q "%COPY%"
 goto fail
 
 :fail_site

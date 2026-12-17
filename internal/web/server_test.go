@@ -114,6 +114,9 @@ func TestSecurityHeaders(t *testing.T) {
 		if h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: no nosniff", path)
 		}
+		if h.Get("X-Robots-Tag") != "noindex, nofollow" {
+			t.Errorf("%s: open to search engines", path)
+		}
 	}
 }
 
