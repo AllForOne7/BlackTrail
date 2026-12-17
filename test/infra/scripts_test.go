@@ -145,7 +145,13 @@ func TestRestoreBehindAProxyKeepsTheOverride(t *testing.T) {
 		s := newStand(t, "project")
 		s.env = append(s.env, "FAKE_HOST_IP="+ip)
 		s.run("backup.sh")
-		s.run("restore.sh", "backups/"+s.backups()[0], "--yes")
+		// The restore makes a safety backup named by the second. A fast machine
+		// would make both in the same second, so the first one is given an old name.
+		const old = "20200101T000000Z"
+		if err := os.Rename(filepath.Join(s.root, "backups", s.backups()[0]), filepath.Join(s.root, "backups", old)); err != nil {
+			t.Fatal(err)
+		}
+		s.run("restore.sh", "backups/"+old, "--yes")
 
 		log, err := os.ReadFile(s.log)
 		if err != nil {
